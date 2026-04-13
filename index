@@ -1,0 +1,1348 @@
+import { useState, useRef, useEffect } from "react";
+
+// ── constants ──────────────────────────────────────────────
+var MOODS = [
+  { label: "Radiant", emoji: "🌟", color: "#f0c060", score: 5 },
+  { label: "Calm",    emoji: "🌊", color: "#6aafdf", score: 4 },
+  { label: "Okay",   emoji: "🌿", color: "#7ecba1", score: 3 },
+  { label: "Tired",  emoji: "🌙", color: "#9b8ec4", score: 2 },
+  { label: "Anxious",emoji: "🌀", color: "#c48e5e", score: 2 },
+  { label: "Low",    emoji: "🌧️", color: "#b07070", score: 1 },
+];
+var SLEEP_OPTS = [
+  { label: "Awful", emoji: "😵", score: 1 },
+  { label: "Poor",  emoji: "😴", score: 2 },
+  { label: "Okay",  emoji: "😐", score: 3 },
+  { label: "Good",  emoji: "😊", score: 4 },
+  { label: "Great", emoji: "🌟", score: 5 },
+];
+var ALCOHOL_OPTS = [
+  { label: "None", emoji: "💧", drinks: 0 },
+  { label: "1–2",  emoji: "🍷", drinks: 1 },
+  { label: "3–4",  emoji: "🍻", drinks: 3 },
+  { label: "5+",   emoji: "🥴", drinks: 5 },
+];
+var MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Snack"];
+var MEAL_ICONS = { Breakfast: "🌅", Lunch: "☀️", Dinner: "🌙", Snack: "🍎" };
+var TAGS = ["work", "health", "relationship", "family", "school", "personal"];
+var DEFAULT_PHYSICAL = ["Gym", "Yoga", "Pilates", "Walk", "Run", "Swim", "Cycle", "Hike"];
+var DEFAULT_SOCIAL = ["Stay In", "Friends", "Games", "Reading", "Movie", "Cooking", "Outside"];
+var DEFAULT_HABITS = [
+  { id: "meditate", label: "Meditate", emoji: "🧘" },
+  { id: "exercise", label: "Exercise", emoji: "🏃" },
+  { id: "journal",  label: "Journal",  emoji: "✍️" },
+  { id: "sleep8",   label: "8h sleep", emoji: "😴" },
+  { id: "selfcare", label: "Self-care",emoji: "💆" },
+];
+var CYCLE_PHASES = [
+  { label: "Menstrual",  emoji: "🔴", days: "1–5",   tip: "Rest and nourish yourself. Low energy is normal." },
+  { label: "Follicular", emoji: "🌱", days: "6–13",  tip: "Energy rising. Great time for new goals." },
+  { label: "Ovulation",  emoji: "✨", days: "14–16", tip: "Peak energy and confidence. Social and creative!" },
+  { label: "Luteal",     emoji: "🌙", days: "17–28", tip: "Wind down. Be gentle with yourself." },
+];
+var GUIDED_SESSIONS = [
+  { id: "selfcompassion", title: "Self-Compassion", emoji: "💜", days: 7,
+    prompts: ["What would you say to a friend who made the mistake you made today?","Name 3 things your body does for you that you take for granted.","Write about a time you were too hard on yourself. What would kindness look like?","What does being enough mean to you today?","Describe one small way you showed up for yourself this week.","What emotion have you been avoiding? Write it a letter.","What does your heart most need to hear right now?"] },
+  { id: "gratitude", title: "Gratitude Reset", emoji: "🌸", days: 5,
+    prompts: ["List 5 tiny things that made today softer.","Write about someone who made a difference in your life.","What about your body are you grateful for today?","Describe a challenge that secretly became a gift.","What ordinary moment this week felt quietly beautiful?"] },
+  { id: "anxiety", title: "Calm the Anxious Mind", emoji: "🌊", days: 5,
+    prompts: ["What is the worry? Write it out, then write what you can actually control.","Describe a time you survived something you thought you couldn't.","What does your anxiety want to protect you from?","Write about a place where you feel completely safe.","What would you do today if you weren't afraid?"] },
+];
+var DAILY_QUOTES = [
+  { text: "You are allowed to be both a masterpiece and a work in progress simultaneously.", author: "Sophia Bush" },
+  { text: "Owning our story and loving ourselves through that process is the bravest thing we'll ever do.", author: "Brené Brown" },
+  { text: "You yourself, as much as anybody in the entire universe, deserve your love and affection.", author: "Buddha" },
+  { text: "Talk to yourself like you would to someone you love.", author: "Brené Brown" },
+  { text: "Be gentle with yourself. You are a child of the universe.", author: "Max Ehrmann" },
+  { text: "The most powerful relationship you will ever have is the relationship with yourself.", author: "Diane Von Furstenberg" },
+  { text: "Rest is not idleness. It is the work of becoming.", author: "Unknown" },
+];
+var NAV_ITEMS = [
+  { id: "Today", emoji: "✨" },{ id: "Journal", emoji: "📓" },
+  { id: "Calendar", emoji: "📅" },{ id: "Insights", emoji: "🔮" },
+  { id: "Reading", emoji: "🌸" },{ id: "Reflect", emoji: "💫" },
+];
+var WATER_GOAL = 8;
+
+// ── theme ──────────────────────────────────────────────────
+function getTheme(dark) {
+  if (dark) {
+    return { bg:"#0e0c1e", card:"rgba(255,255,255,0.045)", border:"rgba(255,255,255,0.08)", muted:"#5e5a78", text:"#e8e4f0", accent:"#8b6fd4", surface:"#1a1730", subtext:"#9e9ab8", inputBg:"rgba(255,255,255,0.04)" };
+  }
+  return { bg:"#f4f2ff", card:"rgba(255,255,255,0.9)", border:"rgba(100,80,180,0.12)", muted:"#9990bb", text:"#2a2040", accent:"#7c5cbf", surface:"#ffffff", subtext:"#6b6090", inputBg:"rgba(100,80,180,0.06)" };
+}
+function makeStyles(T) {
+  return {
+    app: { minHeight:"100vh", background:T.bg, color:T.text, fontFamily:"var(--font-sans)", paddingBottom:90 },
+    sec: { padding:"18px 20px 0" },
+    lbl: { fontSize:11, color:"#6e6a88", textTransform:"uppercase", letterSpacing:1.5, marginBottom:10 },
+    card: { background:T.card, border:"1px solid "+T.border, borderRadius:14, padding:"16px 18px", marginBottom:14 },
+    ta: { width:"100%", background:T.inputBg, border:"1px solid "+T.border, borderRadius:10, padding:"11px 13px", color:T.text, fontSize:14, lineHeight:1.6, resize:"none", outline:"none", boxSizing:"border-box", fontFamily:"var(--font-sans)" },
+    btn: { width:"100%", padding:"13px", background:"linear-gradient(135deg,#6b45c4,#8b6fd4)", border:"none", borderRadius:12, color:"#fff", fontSize:14, fontWeight:500, cursor:"pointer", marginTop:8 },
+    ghost: { width:"100%", padding:"12px", background:T.accent+"18", border:"1px solid "+T.accent+"44", borderRadius:12, color:T.accent, fontSize:13, cursor:"pointer", marginTop:8 },
+    aiBox: { background:T.accent+"12", border:"1px solid "+T.accent+"30", borderRadius:14, padding:"16px 18px", marginTop:12 },
+    aiLbl: { fontSize:10, color:T.accent, letterSpacing:1.4, textTransform:"uppercase", marginBottom:8 },
+    aiTxt: { fontSize:14, color:T.subtext, lineHeight:1.8 },
+    barRow: { display:"flex", alignItems:"center", gap:10, marginBottom:10 },
+    barTrack: { flex:1, height:7, background:T.border, borderRadius:4, overflow:"hidden" },
+  };
+}
+
+// ── utils ──────────────────────────────────────────────────
+function useLS(key, init) {
+  var stored;
+  try { stored = localStorage.getItem(key); } catch(e) { stored = null; }
+  var parsed = null;
+  if (stored) { try { parsed = JSON.parse(stored); } catch(e) { parsed = null; } }
+  var initial = parsed !== null ? parsed : init;
+  var pair = useState(initial);
+  var val = pair[0]; var setVal = pair[1];
+  useEffect(function() {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch(e) {}
+  }, [key, val]);
+  return [val, setVal];
+}
+
+function formatDate(d) { return d.toLocaleDateString("en-US", { weekday:"long", month:"long", day:"numeric" }); }
+function todayStr() { return formatDate(new Date()); }
+
+function getStreak(entries) {
+  var s = 0; var t = new Date(); t.setHours(0,0,0,0);
+  for (var i = 0; i < 90; i++) {
+    var d = new Date(t); d.setDate(d.getDate() - i);
+    var found = false;
+    for (var j = 0; j < entries.length; j++) { if (entries[j].date === formatDate(d)) { found = true; break; } }
+    if (found) { s++; } else if (i > 0) { break; }
+  }
+  return s;
+}
+
+function scoreColor(s) { return s >= 8 ? "#7ecba1" : s >= 5 ? "#d4a843" : "#b07070"; }
+
+function emptyDay() {
+  return { mood:"", sleep:0, physical:[], social:[], alcohol:0, habits:[], water:0, cycleDay:1, cycleLength:28, gratitude:"", note:"", photo:null, intention:"", tags:[], meals:[], calorieGoal:2000 };
+}
+
+// ── AI ─────────────────────────────────────────────────────
+async function callAI(system, userMsg, imageBase64) {
+  try {
+    var content;
+    if (imageBase64) {
+      content = [
+        { type:"image", source:{ type:"base64", media_type:"image/jpeg", data:imageBase64 } },
+        { type:"text", text:userMsg }
+      ];
+    } else {
+      content = userMsg;
+    }
+    var res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type":"application/json" },
+      body: JSON.stringify({ model:"claude-sonnet-4-20250514", max_tokens:1024, system:system, messages:[{ role:"user", content:content }] })
+    });
+    var data = await res.json();
+    if (!res.ok || data.error) return null;
+    return (data.content && data.content[0] && data.content[0].text) || null;
+  } catch(e) { return null; }
+}
+
+function parseJSON(raw) {
+  if (!raw) return null;
+  try {
+    var cleaned = raw.replace(/^```json\s*/i,"").replace(/^```\s*/i,"").replace(/```\s*$/i,"").trim();
+    return JSON.parse(cleaned);
+  } catch(e) {
+    var m = raw.match(/\{[\s\S]*\}/);
+    if (m) { try { return JSON.parse(m[0]); } catch(e2) {} }
+    return null;
+  }
+}
+
+// ── shared ui ──────────────────────────────────────────────
+function AIBox(props) {
+  var loading = props.loading; var text = props.text; var error = props.error; var label = props.label || "✨ Solace"; var S = props.S;
+  if (!loading && !text && !error) return null;
+  return (
+    <div style={S.aiBox}>
+      <div style={S.aiLbl}>{label}</div>
+      {loading && <div style={{ fontSize:14, color:S.aiTxt.color, opacity:0.7 }}>✦ Thinking...</div>}
+      {!loading && error && <div style={{ fontSize:13, color:"#b07070", lineHeight:1.6 }}>{error}</div>}
+      {!loading && !error && text && <div style={S.aiTxt}>{text}</div>}
+    </div>
+  );
+}
+
+function PillBtn(props) {
+  var label = props.label; var selected = props.selected; var color = props.color; var T = props.T; var onClick = props.onClick;
+  return (
+    <button onClick={onClick} style={{ display:"inline-flex", alignItems:"center", padding:"6px 13px", borderRadius:20, border:"1px solid "+(selected?(color||T.accent)+"66":T.border), background:selected?(color||T.accent)+"22":T.inputBg, color:selected?(color||T.accent):T.muted, fontSize:13, cursor:"pointer", margin:"0 5px 7px 0", fontWeight:selected?500:400 }}>
+      {label}
+    </button>
+  );
+}
+
+function PillGroup(props) {
+  var items = props.items; var selected = props.selected; var onToggle = props.onToggle; var color = props.color; var T = props.T;
+  return (
+    <div style={{ display:"flex", flexWrap:"wrap" }}>
+      {items.map(function(item) {
+        return <PillBtn key={item} label={item} selected={selected.includes(item)} color={color} T={T} onClick={function() { onToggle(item); }} />;
+      })}
+    </div>
+  );
+}
+
+function TagSty(color, T) {
+  return { display:"inline-block", background:(color||T.accent)+"22", border:"1px solid "+(color||T.accent)+"44", borderRadius:20, padding:"3px 10px", fontSize:11, color:color||T.accent, marginRight:4, marginTop:4 };
+}
+
+function FoodMini(props) {
+  var meals = props.meals || []; var goal = props.calorieGoal || 2000; var T = props.T;
+  if (!meals.length) return null;
+  var total = meals.reduce(function(s,m){ return s+(m.calories||0); }, 0);
+  var pct = Math.min(Math.round((total/goal)*100), 100);
+  var col = pct>100?"#b07070":pct>80?"#d4a843":"#7ecba1";
+  var byType = {};
+  MEAL_TYPES.forEach(function(t) { byType[t] = meals.filter(function(m){ return m.type===t; }); });
+  return (
+    <div style={{ marginTop:10 }}>
+      <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:8 }}>
+        <div style={{ flex:1, height:6, background:T.border, borderRadius:4, overflow:"hidden" }}>
+          <div style={{ width:pct+"%", height:"100%", background:col, borderRadius:4 }} />
+        </div>
+        <span style={{ fontSize:11, color:col }}>{total}/{goal} kcal</span>
+      </div>
+      {MEAL_TYPES.filter(function(t){ return byType[t].length>0; }).map(function(t) {
+        return (
+          <div key={t} style={{ marginBottom:6 }}>
+            <div style={{ fontSize:10, color:T.muted, marginBottom:3 }}>{MEAL_ICONS[t]} {t}</div>
+            {byType[t].map(function(m) {
+              return (
+                <div key={m.id} style={{ display:"flex", alignItems:"center", gap:8, padding:"6px 10px", background:T.inputBg, borderRadius:8, marginBottom:3 }}>
+                  {m.photo && <img src={m.photo} alt="" style={{ width:32, height:32, borderRadius:6, objectFit:"cover" }} />}
+                  <span style={{ fontSize:12, flex:1, color:T.text }}>{m.emoji||"🍽️"} {m.name}</span>
+                  <span style={{ fontSize:11, color:T.muted }}>{m.calories} kcal</span>
+                  {m.healthScore>0 && <span style={{ fontSize:10, color:scoreColor(m.healthScore), background:scoreColor(m.healthScore)+"18", borderRadius:5, padding:"1px 6px" }}>{m.healthScore}/10</span>}
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── onboarding ─────────────────────────────────────────────
+function OnboardingScreen(props) {
+  var onComplete = props.onComplete;
+  var stepState = useState(0); var step = stepState[0]; var setStep = stepState[1];
+  var nameState = useState(""); var name = nameState[0]; var setName = nameState[1];
+  var genderState = useState(""); var gender = genderState[0]; var setGender = genderState[1];
+  var goalsState = useState([]); var goals = goalsState[0]; var setGoals = goalsState[1];
+  var allGoals = ["Emotional wellbeing","Better sleep","Healthy eating","Fitness","Mindfulness","Reduce stress","Gratitude practice","Social connection"];
+
+  function toggleGoal(g) {
+    setGoals(function(prev) { return prev.includes(g) ? prev.filter(function(x){ return x!==g; }) : prev.concat([g]); });
+  }
+  function finish() {
+    if (!name.trim() || !gender) return;
+    onComplete({ name:name.trim(), gender:gender, age:"", goals:goals, joinedAt:new Date().toISOString() });
+  }
+
+  var bg = { minHeight:"100vh", background:"#0a0818", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", padding:"40px 24px" };
+  var glow = { position:"absolute", width:300, height:300, borderRadius:"50%", background:"radial-gradient(circle,rgba(139,111,212,0.12) 0%,transparent 70%)", pointerEvents:"none" };
+  var dots = (
+    <div style={{ display:"flex", gap:8, marginBottom:32 }}>
+      {[1,2,3].map(function(i) {
+        return <div key={i} style={{ width:i<=step?24:8, height:8, borderRadius:4, background:i<=step?"#8b6fd4":"rgba(255,255,255,0.1)", transition:"all 0.3s" }} />;
+      })}
+    </div>
+  );
+
+  if (step === 0) {
+    return (
+      <div style={bg}>
+        <div style={glow} />
+        <div style={{ fontSize:48, marginBottom:16 }}>🌙</div>
+        <div style={{ fontSize:28, fontWeight:500, color:"#c4b5f5", letterSpacing:3, marginBottom:8 }}>solace</div>
+        <div style={{ fontSize:15, color:"#9e9ab8", lineHeight:1.7, maxWidth:280, textAlign:"center", marginBottom:40 }}>your quiet space for feelings, patterns, and growth</div>
+        <button onClick={function(){ setStep(1); }} style={{ padding:"14px 48px", background:"linear-gradient(135deg,#5a35b0,#8b6fd4)", border:"none", borderRadius:50, color:"#fff", fontSize:15, fontWeight:500, cursor:"pointer" }}>Get started</button>
+      </div>
+    );
+  }
+  if (step === 1) {
+    return (
+      <div style={bg}>
+        <div style={glow} />
+        {dots}
+        <div style={{ textAlign:"center", maxWidth:320, width:"100%" }}>
+          <div style={{ fontSize:32, marginBottom:16 }}>👋</div>
+          <div style={{ fontSize:20, fontWeight:500, color:"#c4b5f5", marginBottom:8 }}>What should we call you?</div>
+          <div style={{ fontSize:13, color:"#5e5a78", marginBottom:24 }}>This is your private space — no account needed.</div>
+          <input value={name} onChange={function(e){ setName(e.target.value); }} placeholder="Your name..." style={{ width:"100%", background:"rgba(255,255,255,0.06)", border:"1px solid rgba(255,255,255,0.12)", borderRadius:12, padding:"13px 16px", color:"#e8e4f0", fontSize:16, outline:"none", boxSizing:"border-box", textAlign:"center", marginBottom:16 }} />
+          <button onClick={function(){ if(name.trim()) setStep(2); }} style={{ width:"100%", padding:"13px", background:name.trim()?"linear-gradient(135deg,#6b45c4,#8b6fd4)":"rgba(255,255,255,0.06)", border:"none", borderRadius:12, color:name.trim()?"#fff":"#5e5a78", fontSize:14, fontWeight:500, cursor:"pointer" }}>Continue →</button>
+        </div>
+      </div>
+    );
+  }
+  if (step === 2) {
+    var opts = [["Male","🧑","Skip cycle tracker"],["Female","👩","Includes menstrual tracker"],["Non-binary","🌈","Personalised for you"],["Prefer not to say","🤍","No worries"]];
+    return (
+      <div style={bg}>
+        <div style={glow} />
+        {dots}
+        <div style={{ textAlign:"center", maxWidth:320, width:"100%" }}>
+          <div style={{ fontSize:32, marginBottom:16 }}>🌿</div>
+          <div style={{ fontSize:20, fontWeight:500, color:"#c4b5f5", marginBottom:8 }}>How do you identify?</div>
+          <div style={{ fontSize:13, color:"#5e5a78", marginBottom:24 }}>This helps personalise your experience.</div>
+          <div style={{ display:"flex", flexDirection:"column", gap:10, marginBottom:16 }}>
+            {opts.map(function(opt) {
+              var g=opt[0]; var emoji=opt[1]; var desc=opt[2];
+              return (
+                <button key={g} onClick={function(){ setGender(g); }} style={{ padding:"13px 16px", background:gender===g?"rgba(139,111,212,0.2)":"rgba(255,255,255,0.04)", border:"1px solid "+(gender===g?"rgba(139,111,212,0.5)":"rgba(255,255,255,0.08)"), borderRadius:12, cursor:"pointer", display:"flex", alignItems:"center", gap:12, textAlign:"left" }}>
+                  <span style={{ fontSize:22 }}>{emoji}</span>
+                  <div style={{ flex:1 }}>
+                    <div style={{ fontSize:14, color:gender===g?"#c4b5f5":"#e8e4f0", fontWeight:gender===g?500:400 }}>{g}</div>
+                    <div style={{ fontSize:11, color:"#5e5a78", marginTop:1 }}>{desc}</div>
+                  </div>
+                  {gender===g && <span style={{ color:"#8b6fd4" }}>✓</span>}
+                </button>
+              );
+            })}
+          </div>
+          <button onClick={function(){ if(gender) setStep(3); }} style={{ width:"100%", padding:"13px", background:gender?"linear-gradient(135deg,#6b45c4,#8b6fd4)":"rgba(255,255,255,0.06)", border:"none", borderRadius:12, color:gender?"#fff":"#5e5a78", fontSize:14, fontWeight:500, cursor:"pointer" }}>Continue →</button>
+        </div>
+      </div>
+    );
+  }
+  if (step === 3) {
+    return (
+      <div style={bg}>
+        <div style={glow} />
+        {dots}
+        <div style={{ textAlign:"center", maxWidth:340, width:"100%" }}>
+          <div style={{ fontSize:32, marginBottom:16 }}>🎯</div>
+          <div style={{ fontSize:20, fontWeight:500, color:"#c4b5f5", marginBottom:8 }}>What are you here for?</div>
+          <div style={{ fontSize:13, color:"#5e5a78", marginBottom:24 }}>Pick everything that resonates.</div>
+          <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"center", gap:8, marginBottom:24 }}>
+            {allGoals.map(function(g) {
+              return (
+                <button key={g} onClick={function(){ toggleGoal(g); }} style={{ padding:"8px 16px", background:goals.includes(g)?"rgba(139,111,212,0.2)":"rgba(255,255,255,0.04)", border:"1px solid "+(goals.includes(g)?"rgba(139,111,212,0.5)":"rgba(255,255,255,0.08)"), borderRadius:20, cursor:"pointer", fontSize:13, color:goals.includes(g)?"#c4b5f5":"#9e9ab8" }}>{g}</button>
+              );
+            })}
+          </div>
+          <button onClick={finish} style={{ width:"100%", padding:"13px", background:"linear-gradient(135deg,#6b45c4,#8b6fd4)", border:"none", borderRadius:12, color:"#fff", fontSize:14, fontWeight:500, cursor:"pointer" }}>Enter Solace ✦</button>
+        </div>
+      </div>
+    );
+  }
+  return null;
+}
+
+// ── profile modal ──────────────────────────────────────────
+function ProfileModal(props) {
+  var profile=props.profile; var setProfile=props.setProfile; var entries=props.entries; var onClose=props.onClose; var T=props.T;
+  var ns=useState(profile.name); var name=ns[0]; var setName=ns[1];
+  var gs=useState(profile.goals||[]); var goals=gs[0]; var setGoals=gs[1];
+  var allGoals=["Emotional wellbeing","Better sleep","Healthy eating","Fitness","Mindfulness","Reduce stress","Gratitude practice","Social connection"];
+  var streak=getStreak(entries);
+  var totalWords=entries.reduce(function(s,e){ return s+((e.gratitude||"")+" "+(e.note||"")).trim().split(/\s+/).filter(Boolean).length; },0);
+  function save() { setProfile(function(p){ return Object.assign({},p,{name:name.trim()||p.name,goals:goals}); }); onClose(); }
+  function toggleGoal(g) { setGoals(function(prev){ return prev.includes(g)?prev.filter(function(x){return x!==g;}):prev.concat([g]); }); }
+  return (
+    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.8)", zIndex:300, display:"flex", alignItems:"flex-end" }} onClick={onClose}>
+      <div style={{ background:T.surface, borderRadius:"18px 18px 0 0", width:"100%", maxHeight:"85vh", overflowY:"auto", padding:"24px 20px 40px" }} onClick={function(e){ e.stopPropagation(); }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:20 }}>
+          <div style={{ fontSize:16, fontWeight:500, color:T.accent }}>👤 Your Profile</div>
+          <button onClick={onClose} style={{ background:"none", border:"none", color:T.muted, fontSize:22, cursor:"pointer" }}>✕</button>
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:9, marginBottom:20 }}>
+          {[{lbl:"Days",val:String(entries.length)},{lbl:"Streak",val:streak+"🔥"},{lbl:"Words",val:totalWords.toLocaleString()}].map(function(item){
+            return <div key={item.lbl} style={{ background:T.inputBg, border:"1px solid "+T.border, borderRadius:10, padding:"12px 8px", textAlign:"center" }}><div style={{ fontSize:16, fontWeight:500, color:T.accent }}>{item.val}</div><div style={{ fontSize:10, color:T.muted, marginTop:2 }}>{item.lbl}</div></div>;
+          })}
+        </div>
+        <div style={{ fontSize:11, color:T.muted, textTransform:"uppercase", letterSpacing:1.2, marginBottom:8 }}>Name</div>
+        <input value={name} onChange={function(e){ setName(e.target.value); }} style={{ background:T.inputBg, border:"1px solid "+T.border, borderRadius:8, padding:"8px 12px", color:T.text, fontSize:15, width:"100%", outline:"none", boxSizing:"border-box", marginBottom:16 }} />
+        <div style={{ fontSize:11, color:T.muted, textTransform:"uppercase", letterSpacing:1.2, marginBottom:8 }}>Your goals</div>
+        <div style={{ display:"flex", flexWrap:"wrap", gap:8, marginBottom:20 }}>
+          {allGoals.map(function(g){ return <button key={g} onClick={function(){ toggleGoal(g); }} style={{ padding:"6px 14px", background:goals.includes(g)?T.accent+"22":T.inputBg, border:"1px solid "+(goals.includes(g)?T.accent+"44":T.border), borderRadius:20, cursor:"pointer", fontSize:12, color:goals.includes(g)?T.accent:T.muted }}>{g}</button>; })}
+        </div>
+        <button onClick={save} style={{ width:"100%", padding:"13px", background:"linear-gradient(135deg,#6b45c4,#8b6fd4)", border:"none", borderRadius:12, color:"#fff", fontSize:14, fontWeight:500, cursor:"pointer" }}>Save profile</button>
+      </div>
+    </div>
+  );
+}
+
+// ── water tracker ──────────────────────────────────────────
+function WaterTracker(props) {
+  var glasses=props.glasses; var setGlasses=props.setGlasses; var T=props.T; var S=props.S;
+  var col=glasses>=WATER_GOAL?"#7ecba1":glasses>=5?"#6aafdf":"#9b8ec4";
+  return (
+    <div style={Object.assign({},S.card,{marginBottom:0})}>
+      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:10 }}>
+        <div><div style={{ fontSize:13, fontWeight:500, color:T.text }}>💧 Water intake</div><div style={{ fontSize:11, color:T.muted, marginTop:2 }}>{glasses} of {WATER_GOAL} glasses</div></div>
+        <div style={{ display:"flex", gap:8 }}>
+          <button onClick={function(){ setGlasses(function(g){ return Math.max(0,g-1); }); }} style={{ width:32, height:32, borderRadius:8, border:"1px solid "+T.border, background:T.inputBg, color:T.muted, fontSize:16, cursor:"pointer" }}>−</button>
+          <button onClick={function(){ setGlasses(function(g){ return Math.min(12,g+1); }); }} style={{ width:32, height:32, borderRadius:8, border:"1px solid "+col+"66", background:col+"22", color:col, fontSize:16, cursor:"pointer", fontWeight:500 }}>+</button>
+        </div>
+      </div>
+      <div style={{ display:"flex", gap:5 }}>
+        {Array.from({length:WATER_GOAL}).map(function(_,i){
+          return <button key={i} onClick={function(){ setGlasses(i+1); }} style={{ flex:1, height:28, borderRadius:6, border:"none", background:i<glasses?col+"88":T.inputBg, cursor:"pointer", fontSize:12, transition:"all 0.2s" }}>{i<glasses?"💧":"·"}</button>;
+        })}
+      </div>
+      {glasses>=WATER_GOAL && <div style={{ fontSize:11, color:"#7ecba1", marginTop:8, textAlign:"center" }}>🎉 Daily goal reached!</div>}
+    </div>
+  );
+}
+
+// ── habit tracker ──────────────────────────────────────────
+function HabitTracker(props) {
+  var todayHabits=props.todayHabits; var onToggle=props.onToggle; var entries=props.entries; var T=props.T; var S=props.S; var customHabits=props.customHabits; var setCustomHabits=props.setCustomHabits;
+  var nhs=useState(""); var newHabit=nhs[0]; var setNewHabit=nhs[1];
+  var allHabits=DEFAULT_HABITS.concat(customHabits);
+  function getStrk(id) {
+    var s=0; var t=new Date(); t.setHours(0,0,0,0);
+    for (var i=1;i<30;i++) { var d=new Date(t); d.setDate(d.getDate()-i); var e=null; for(var j=0;j<entries.length;j++){if(entries[j].date===formatDate(d)){e=entries[j];break;}} if(e&&e.habits&&e.habits.includes(id)){s++;}else{break;} }
+    return s;
+  }
+  function addHabit() { if(newHabit.trim()){ setCustomHabits(function(p){ return p.concat([{id:"c_"+Date.now(),label:newHabit.trim(),emoji:"⭐"}]); }); setNewHabit(""); } }
+  return (
+    <div>
+      <div style={{ display:"flex", flexWrap:"wrap", gap:8, marginBottom:12 }}>
+        {allHabits.map(function(h){
+          var done=todayHabits.includes(h.id); var streak=getStrk(h.id);
+          return (
+            <button key={h.id} onClick={function(){ onToggle(h.id); }} style={{ display:"flex", alignItems:"center", gap:8, padding:"9px 14px", background:done?T.accent+"22":T.inputBg, border:"1px solid "+(done?T.accent+"55":T.border), borderRadius:12, cursor:"pointer", transition:"all 0.15s" }}>
+              <span style={{ fontSize:18 }}>{h.emoji}</span>
+              <div style={{ textAlign:"left" }}><div style={{ fontSize:12, color:done?T.accent:T.text, fontWeight:done?500:400 }}>{h.label}</div>{streak>0&&<div style={{ fontSize:10, color:"#d4a843" }}>🔥 {streak}d</div>}</div>
+              {done&&<span style={{ fontSize:14, color:"#7ecba1", marginLeft:2 }}>✓</span>}
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ display:"flex", gap:8 }}>
+        <input value={newHabit} onChange={function(e){ setNewHabit(e.target.value); }} onKeyDown={function(e){ if(e.key==="Enter") addHabit(); }} placeholder="Add custom habit..." style={Object.assign({},S.ta,{padding:"8px 12px",flex:1,borderRadius:9,fontSize:12})} />
+        <button onClick={addHabit} style={{ padding:"8px 14px", background:T.accent+"22", border:"1px solid "+T.accent+"44", borderRadius:9, color:T.accent, fontSize:12, cursor:"pointer" }}>Add</button>
+      </div>
+    </div>
+  );
+}
+
+// ── cycle tracker ──────────────────────────────────────────
+function CycleTracker(props) {
+  var cycleDay=props.cycleDay; var setCycleDay=props.setCycleDay; var cycleLength=props.cycleLength; var setCycleLength=props.setCycleLength; var T=props.T; var S=props.S;
+  var phase=cycleDay<=5?0:cycleDay<=13?1:cycleDay<=16?2:3;
+  var cp=CYCLE_PHASES[phase];
+  var phaseColors=["#b07070","#7ecba1","#f0c060","#9b8ec4"];
+  return (
+    <div style={S.card}>
+      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:12 }}>
+        <div style={{ fontSize:12, color:T.accent, fontWeight:500 }}>🌙 Cycle tracker</div>
+        <div style={{ display:"flex", alignItems:"center", gap:6 }}>
+          <span style={{ fontSize:11, color:T.muted }}>Day</span>
+          <button onClick={function(){ setCycleDay(function(d){ return Math.max(1,d-1); }); }} style={{ width:26, height:26, borderRadius:6, border:"1px solid "+T.border, background:T.inputBg, color:T.muted, cursor:"pointer", fontSize:12 }}>−</button>
+          <span style={{ fontSize:14, fontWeight:500, color:T.text, minWidth:20, textAlign:"center" }}>{cycleDay}</span>
+          <button onClick={function(){ setCycleDay(function(d){ return Math.min(cycleLength,d+1); }); }} style={{ width:26, height:26, borderRadius:6, border:"1px solid "+T.border, background:T.inputBg, color:T.muted, cursor:"pointer", fontSize:12 }}>+</button>
+        </div>
+      </div>
+      <div style={{ display:"flex", gap:4, marginBottom:10 }}>
+        {CYCLE_PHASES.map(function(p,i){ return <div key={p.label} style={{ flex:1, height:6, borderRadius:3, background:i===phase?phaseColors[i]:T.border, transition:"background 0.3s" }} />; })}
+      </div>
+      <div style={{ display:"flex", alignItems:"center", gap:10, padding:"10px 12px", background:T.inputBg, borderRadius:10 }}>
+        <span style={{ fontSize:24 }}>{cp.emoji}</span>
+        <div><div style={{ fontSize:13, fontWeight:500, color:T.text }}>{cp.label} <span style={{ fontSize:10, color:T.muted }}>· days {cp.days}</span></div><div style={{ fontSize:12, color:T.subtext, lineHeight:1.5, marginTop:2 }}>{cp.tip}</div></div>
+      </div>
+    </div>
+  );
+}
+
+// ── food tracker ───────────────────────────────────────────
+function FoodTracker(props) {
+  var data=props.data; var setData=props.setData; var T=props.T; var S=props.S;
+  var mts=useState("Breakfast"); var mealType=mts[0]; var setMealType=mts[1];
+  var fns=useState(""); var foodName=fns[0]; var setFoodName=fns[1];
+  var ads=useState(false); var adding=ads[0]; var setAdding=ads[1];
+  var afs=useState(""); var aiFeedback=afs[0]; var setAiFeedback=afs[1];
+  var fes=useState(""); var feedbackErr=fes[0]; var setFeedbackErr=fes[1];
+  var lfs=useState(false); var loadingFeedback=lfs[0]; var setLoadingFeedback=lfs[1];
+  var ans=useState(false); var analysing=ans[0]; var setAnalysing=ans[1];
+  var pms=useState(false); var showPhotoMenu=pms[0]; var setShowPhotoMenu=pms[1];
+  var cameraRef=useRef(); var libraryRef=useRef(); var filesRef=useRef();
+
+  var meals=data.meals||[];
+  var goal=data.calorieGoal||2000;
+  var totalCals=meals.reduce(function(s,m){ return s+(m.calories||0); },0);
+  var remaining=goal-totalCals;
+  var pct=Math.min(Math.round((totalCals/goal)*100),100);
+  var barColor=pct>100?"#b07070":pct>80?"#d4a843":"#7ecba1";
+
+  async function addMeal() {
+    if(!foodName.trim()) return;
+    setAdding(true);
+    var sys="You are a nutrition expert. Respond with ONLY a raw JSON object, no markdown fences, no explanation.";
+    var prompt="Estimate nutrition for a typical serving of: "+foodName+"\nReturn ONLY this exact JSON:\n{\"calories\":NUMBER,\"protein\":NUMBER,\"carbs\":NUMBER,\"fat\":NUMBER,\"healthScore\":NUMBER,\"healthNote\":\"one short sentence\",\"emoji\":\"one food emoji\"}";
+    var result=await callAI(sys,prompt);
+    var parsed=parseJSON(result);
+    var cal=0,prot=0,carb=0,fat=0,hs=5,hn="",em="🍽️";
+    if(parsed){
+      cal=Math.round(Number(parsed.calories)||0);
+      prot=Math.round(Number(parsed.protein)||0);
+      carb=Math.round(Number(parsed.carbs)||0);
+      fat=Math.round(Number(parsed.fat)||0);
+      hs=Math.round(Number(parsed.healthScore)||5);
+      hn=parsed.healthNote||"";
+      em=parsed.emoji||"🍽️";
+    }
+    var newMeal={id:Date.now(),type:mealType,name:foodName.trim(),calories:cal,protein:prot,carbs:carb,fat:fat,healthScore:hs,healthNote:hn,emoji:em};
+    setData(function(p){ return Object.assign({},p,{meals:(p.meals||[]).concat([newMeal])}); });
+    setFoodName("");
+    setAdding(false);
+  }
+
+  async function analysePhoto(file) {
+    if(!file) return;
+    setShowPhotoMenu(false); setAnalysing(true);
+    try {
+      var b64=await new Promise(function(resolve,reject){ var r=new FileReader(); r.onload=function(e){ resolve(e.target.result.split(",")[1]); }; r.onerror=reject; r.readAsDataURL(file); });
+      var photoUrl=await new Promise(function(resolve){ var r=new FileReader(); r.onload=function(e){ resolve(e.target.result); }; r.readAsDataURL(file); });
+      var sys="You are a nutrition expert analysing food photos. Respond with ONLY a raw JSON object, no markdown fences, no explanation.";
+      var prompt="Identify all foods visible in this photo and estimate total nutrition for the full serving shown.\nReturn ONLY this exact JSON:\n{\"name\":\"descriptive name of all foods\",\"calories\":NUMBER,\"protein\":NUMBER,\"carbs\":NUMBER,\"fat\":NUMBER,\"healthScore\":NUMBER,\"healthNote\":\"one sentence about healthiness\",\"emoji\":\"most relevant food emoji\"}";
+      var result=await callAI(sys,prompt,b64);
+      var parsed=parseJSON(result);
+      var nm="Food from photo",cal=0,prot=0,carb=0,fat=0,hs=5,hn="Could not fully analyse — add calories manually if needed.",em="📷";
+      if(parsed){
+        if(parsed.name) nm=parsed.name;
+        cal=Math.round(Number(parsed.calories)||0);
+        prot=Math.round(Number(parsed.protein)||0);
+        carb=Math.round(Number(parsed.carbs)||0);
+        fat=Math.round(Number(parsed.fat)||0);
+        hs=Math.round(Number(parsed.healthScore)||5);
+        if(parsed.healthNote) hn=parsed.healthNote;
+        if(parsed.emoji) em=parsed.emoji;
+      }
+      var newMeal={id:Date.now(),type:mealType,name:nm,calories:cal,protein:prot,carbs:carb,fat:fat,healthScore:hs,healthNote:hn,emoji:em,photo:photoUrl};
+      setData(function(p){ return Object.assign({},p,{meals:(p.meals||[]).concat([newMeal])}); });
+    } catch(err) {
+      var fallback={id:Date.now(),type:mealType,name:"Photo entry",calories:0,emoji:"📷",healthNote:"Analysis failed. Add calories manually."};
+      setData(function(p){ return Object.assign({},p,{meals:(p.meals||[]).concat([fallback])}); });
+    }
+    setAnalysing(false);
+  }
+
+  function removeMeal(id) { setData(function(p){ return Object.assign({},p,{meals:(p.meals||[]).filter(function(m){ return m.id!==id; })}); }); }
+
+  async function getDayFeedback() {
+    if(!meals.length) return;
+    setLoadingFeedback(true); setAiFeedback(""); setFeedbackErr("");
+    var list=meals.map(function(m){ return m.name+" ("+(m.calories||0)+" cal)"; }).join(", ");
+    var sys="You are a warm non-judgmental nutritional companion. Be kind, specific, and practical.";
+    var prompt="The user ate today: "+list+"\nTotal: "+totalCals+" cal / goal "+goal+" cal.\nWrite 3 sentences: 1) Overall assessment referencing what they actually ate. 2) Nutritional strengths or gaps. 3) One gentle actionable suggestion for tomorrow.";
+    var result=await callAI(sys,prompt);
+    if(result){ setAiFeedback(result); } else { setFeedbackErr("Couldn't connect right now. Try again later."); }
+    setLoadingFeedback(false);
+  }
+
+  var byType={};
+  MEAL_TYPES.forEach(function(t){ byType[t]=meals.filter(function(m){ return m.type===t; }); });
+
+  return (
+    <div>
+      <div style={{ display:"flex", gap:14, alignItems:"center", background:T.inputBg, border:"1px solid "+T.border, borderRadius:14, padding:"16px 18px", marginBottom:14 }}>
+        <div style={{ position:"relative", width:72, height:72, flexShrink:0 }}>
+          <svg width="72" height="72" style={{ transform:"rotate(-90deg)" }}>
+            <circle cx="36" cy="36" r="28" fill="none" stroke={T.border} strokeWidth="7" />
+            <circle cx="36" cy="36" r="28" fill="none" stroke={barColor} strokeWidth="7" strokeDasharray={String(2*Math.PI*28)} strokeDashoffset={String(2*Math.PI*28*(1-pct/100))} strokeLinecap="round" style={{ transition:"stroke-dashoffset 0.6s ease" }} />
+          </svg>
+          <div style={{ position:"absolute", inset:0, display:"flex", alignItems:"center", justifyContent:"center" }}>
+            <div style={{ fontSize:13, fontWeight:500, color:barColor }}>{pct}%</div>
+          </div>
+        </div>
+        <div style={{ flex:1 }}>
+          <div style={{ fontSize:22, fontWeight:500, color:T.text }}>{totalCals.toLocaleString()} <span style={{ fontSize:11, color:T.muted }}>kcal</span></div>
+          <div style={{ fontSize:11, color:remaining>=0?"#7ecba1":"#b07070", marginTop:2 }}>{remaining>=0?remaining.toLocaleString()+" remaining":Math.abs(remaining).toLocaleString()+" over goal"}</div>
+          <div style={{ fontSize:10, color:T.muted, marginTop:4 }}>Goal: {goal.toLocaleString()} kcal</div>
+        </div>
+      </div>
+
+      <div style={{ display:"flex", gap:6, marginBottom:12 }}>
+        {MEAL_TYPES.map(function(t){
+          return <button key={t} onClick={function(){ setMealType(t); }} style={{ flex:1, padding:"8px 4px", background:mealType===t?T.accent+"22":T.inputBg, border:"1px solid "+(mealType===t?T.accent+"45":T.border), borderRadius:10, cursor:"pointer", fontSize:10, color:mealType===t?T.accent:T.muted, textAlign:"center" }}><div style={{ fontSize:16, marginBottom:2 }}>{MEAL_ICONS[t]}</div>{t}</button>;
+        })}
+      </div>
+
+      <div style={{ display:"flex", gap:8, marginBottom:10 }}>
+        <input value={foodName} onChange={function(e){ setFoodName(e.target.value); }} onKeyDown={function(e){ if(e.key==="Enter") addMeal(); }} placeholder={"Type food for "+mealType+"..."} style={Object.assign({},S.ta,{padding:"10px 13px",borderRadius:10,fontSize:13,flex:1})} />
+        <button onClick={addMeal} disabled={adding||!foodName.trim()} style={{ padding:"10px 14px", background:adding?T.inputBg:T.accent+"33", border:"1px solid "+T.accent+"44", borderRadius:10, color:T.accent, fontSize:13, cursor:adding?"wait":"pointer" }}>{adding?"⏳":"Add ✦"}</button>
+      </div>
+
+      <input ref={cameraRef}  type="file" accept="image/*" capture="environment" style={{ display:"none" }} onChange={function(e){ analysePhoto(e.target.files[0]); e.target.value=""; }} />
+      <input ref={libraryRef} type="file" accept="image/*" style={{ display:"none" }} onChange={function(e){ analysePhoto(e.target.files[0]); e.target.value=""; }} />
+      <input ref={filesRef}   type="file" accept="image/*" style={{ display:"none" }} onChange={function(e){ analysePhoto(e.target.files[0]); e.target.value=""; }} />
+
+      <div style={{ position:"relative", marginBottom:14 }}>
+        <button onClick={function(){ setShowPhotoMenu(function(v){ return !v; }); }} disabled={analysing} style={{ width:"100%", padding:"11px", background:"rgba(106,175,223,0.08)", border:"1px solid rgba(106,175,223,0.22)", borderRadius:10, color:"#8bb8f0", fontSize:13, cursor:analysing?"wait":"pointer", display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}>
+          <span style={{ fontSize:18 }}>📷</span>
+          {analysing?"🔍 Identifying food...":"Scan meal photo — AI estimates calories"}
+        </button>
+        {showPhotoMenu && (
+          <div style={{ position:"absolute", top:"calc(100% + 6px)", left:0, right:0, background:T.surface, border:"1px solid "+T.border, borderRadius:12, overflow:"hidden", zIndex:50 }}>
+            <button onClick={function(){ cameraRef.current&&cameraRef.current.click(); }} style={{ width:"100%", padding:"14px 18px", background:"none", border:"none", borderBottom:"1px solid "+T.border, color:T.text, fontSize:14, cursor:"pointer", textAlign:"left" }}>📸 Take a photo</button>
+            <button onClick={function(){ libraryRef.current&&libraryRef.current.click(); }} style={{ width:"100%", padding:"14px 18px", background:"none", border:"none", borderBottom:"1px solid "+T.border, color:T.text, fontSize:14, cursor:"pointer", textAlign:"left" }}>🖼️ Choose from library</button>
+            <button onClick={function(){ filesRef.current&&filesRef.current.click(); }} style={{ width:"100%", padding:"14px 18px", background:"none", border:"none", borderBottom:"1px solid "+T.border, color:T.text, fontSize:14, cursor:"pointer", textAlign:"left" }}>📁 Browse files</button>
+            <button onClick={function(){ setShowPhotoMenu(false); }} style={{ width:"100%", padding:"12px 18px", background:"none", border:"none", color:T.muted, fontSize:13, cursor:"pointer", textAlign:"center" }}>Cancel</button>
+          </div>
+        )}
+      </div>
+
+      {analysing && <div style={{ fontSize:12, color:T.muted, marginBottom:10, padding:"8px 12px", background:T.accent+"10", borderRadius:8, textAlign:"center" }}>📷 Analysing photo and estimating calories...</div>}
+
+      {MEAL_TYPES.filter(function(t){ return byType[t].length>0; }).map(function(t){
+        return (
+          <div key={t} style={{ marginBottom:14 }}>
+            <div style={{ fontSize:10, color:T.muted, letterSpacing:1.2, textTransform:"uppercase", marginBottom:7 }}>{MEAL_ICONS[t]} {t}</div>
+            {byType[t].map(function(m){
+              return (
+                <div key={m.id} style={{ background:T.inputBg, border:"1px solid "+T.border, borderRadius:12, padding:"11px 14px", marginBottom:7 }}>
+                  <div style={{ display:"flex", alignItems:"flex-start", gap:8 }}>
+                    {m.photo&&<img src={m.photo} alt="" style={{ width:52, height:52, borderRadius:8, objectFit:"cover", flexShrink:0 }} />}
+                    <div style={{ flex:1, minWidth:0 }}>
+                      <div style={{ fontSize:13, color:T.text, fontWeight:500 }}>{m.emoji||"🍽️"} {m.name}</div>
+                      <div style={{ display:"flex", gap:8, marginTop:3, flexWrap:"wrap" }}>
+                        <span style={{ fontSize:11, color:T.accent }}>{m.calories>0?m.calories+" kcal":"? kcal"}</span>
+                        {m.protein>0&&<span style={{ fontSize:10, color:"#6aafdf" }}>P:{m.protein}g</span>}
+                        {m.carbs>0&&<span style={{ fontSize:10, color:"#d4a843" }}>C:{m.carbs}g</span>}
+                        {m.fat>0&&<span style={{ fontSize:10, color:"#c48e5e" }}>F:{m.fat}g</span>}
+                      </div>
+                      {m.healthNote&&<div style={{ fontSize:11, color:T.muted, marginTop:4, lineHeight:1.4 }}>{m.healthNote}</div>}
+                    </div>
+                    <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:4, flexShrink:0 }}>
+                      {m.healthScore>0&&<span style={{ fontSize:11, color:scoreColor(m.healthScore), background:scoreColor(m.healthScore)+"18", borderRadius:6, padding:"2px 7px", fontWeight:500 }}>{m.healthScore}/10</span>}
+                      <button onClick={function(){ removeMeal(m.id); }} style={{ background:"none", border:"none", color:T.muted, fontSize:13, cursor:"pointer" }}>✕</button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
+
+      {meals.length>=1&&<button onClick={getDayFeedback} style={S.ghost}>{loadingFeedback?"🌿 Analysing...":"🥗 Get personalised nutrition summary"}</button>}
+      <AIBox loading={loadingFeedback} text={aiFeedback} error={feedbackErr} label="🥗 Your nutrition today" S={S} />
+      {meals.length===0&&!adding&&!analysing&&<div style={{ textAlign:"center", padding:"14px 0", color:T.muted, fontSize:13 }}>🍽️ Type a food name or scan a photo — AI estimates calories automatically</div>}
+    </div>
+  );
+}
+
+// ── guided sessions ────────────────────────────────────────
+function GuidedSessions(props) {
+  var T=props.T; var S=props.S; var sessionHistory=props.sessionHistory; var setSessionHistory=props.setSessionHistory;
+  var ais=useState(null); var activeId=ais[0]; var setActiveId=ais[1];
+  var dis=useState(0); var dayIdx=dis[0]; var setDayIdx=dis[1];
+  var rs=useState(""); var response=rs[0]; var setResponse=rs[1];
+  var ls=useState(false); var loading=ls[0]; var setLoading=ls[1];
+  var ars=useState(""); var aiReply=ars[0]; var setAiReply=ars[1];
+  var aes=useState(""); var aiError=aes[0]; var setAiError=aes[1];
+  var hs=useState([]); var history=hs[0]; var setHistory=hs[1];
+  var session=null;
+  for(var si=0;si<GUIDED_SESSIONS.length;si++){ if(GUIDED_SESSIONS[si].id===activeId){ session=GUIDED_SESSIONS[si]; break; } }
+
+  function openSession(id) {
+    setActiveId(id);
+    var saved=sessionHistory[id]||{dayIdx:0,history:[]};
+    setDayIdx(saved.dayIdx||0); setHistory(saved.history||[]);
+    setResponse(""); setAiReply(""); setAiError("");
+  }
+
+  async function submit() {
+    if(!response.trim()||!session) return;
+    setLoading(true); setAiReply(""); setAiError("");
+    var sys="You are Solace, guiding a "+session.title+" journaling session. The prompt was: "+session.prompts[dayIdx]+". Write 3-4 sentences directly referencing what the user wrote, offering a warm insight, and ending encouragingly. Be specific to their words.";
+    var result=await callAI(sys,"The user wrote: "+response);
+    if(result){
+      setAiReply(result);
+      var entry={dayIdx:dayIdx,prompt:session.prompts[dayIdx],userResponse:response,aiReflection:result,date:todayStr()};
+      var newHistory=history.concat([entry]);
+      setHistory(newHistory);
+      setSessionHistory(function(p){ var next=Object.assign({},p); next[activeId]={dayIdx:dayIdx,history:newHistory}; return next; });
+    } else { setAiError("Couldn't connect right now. Try again in a moment."); }
+    setLoading(false);
+  }
+
+  function nextDay() {
+    var next=dayIdx+1; setDayIdx(next); setResponse(""); setAiReply(""); setAiError("");
+    setSessionHistory(function(p){ var next2=Object.assign({},p); next2[activeId]=Object.assign({},p[activeId],{dayIdx:next}); return next2; });
+  }
+
+  if(!session) {
+    return (
+      <div>
+        <div style={{ fontSize:11, color:T.muted, marginBottom:14 }}>Guided journaling with personalised AI reflection on everything you write.</div>
+        <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+          {GUIDED_SESSIONS.map(function(s){
+            var prog=sessionHistory[s.id]; var done=(prog&&prog.history&&prog.history.length)||0;
+            return (
+              <button key={s.id} onClick={function(){ openSession(s.id); }} style={{ display:"flex", alignItems:"center", gap:14, padding:"14px 16px", background:T.card, border:"1px solid "+T.border, borderRadius:14, cursor:"pointer", textAlign:"left" }}>
+                <span style={{ fontSize:28 }}>{s.emoji}</span>
+                <div style={{ flex:1 }}><div style={{ fontSize:14, fontWeight:500, color:T.text }}>{s.title}</div><div style={{ fontSize:11, color:T.muted, marginTop:2 }}>{s.days}-day program · {done} completed</div></div>
+                {done>0&&<div style={{ fontSize:11, color:T.accent, background:T.accent+"18", padding:"3px 8px", borderRadius:10 }}>{done}/{s.days}</div>}
+                <span style={{ color:T.muted, fontSize:18 }}>›</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <button onClick={function(){ setActiveId(null); }} style={{ background:"none", border:"none", color:T.accent, fontSize:13, cursor:"pointer", marginBottom:14, padding:0 }}>‹ Back</button>
+      <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:16 }}>
+        <span style={{ fontSize:24 }}>{session.emoji}</span>
+        <div><div style={{ fontSize:15, fontWeight:500, color:T.text }}>{session.title}</div><div style={{ fontSize:11, color:T.muted }}>Day {dayIdx+1} of {session.days}</div></div>
+      </div>
+      <div style={{ display:"flex", gap:4, marginBottom:16 }}>
+        {Array.from({length:session.days}).map(function(_,i){ return <div key={i} style={{ flex:1, height:4, borderRadius:2, background:i<history.length?T.accent:i===dayIdx?"#d4a843":T.border }} />; })}
+      </div>
+      <div style={Object.assign({},S.card,{borderLeft:"3px solid "+T.accent+"55"})}>
+        <div style={{ fontSize:11, color:T.accent, marginBottom:8 }}>TODAY'S PROMPT</div>
+        <div style={{ fontSize:15, color:T.text, lineHeight:1.7, fontStyle:"italic" }}>"{session.prompts[dayIdx]}"</div>
+      </div>
+      <textarea style={Object.assign({},S.ta,{minHeight:120,marginBottom:8})} placeholder="Write freely — Solace will reflect on exactly what you share..." value={response} onChange={function(e){ setResponse(e.target.value); }} />
+      <button style={S.btn} onClick={submit} disabled={loading||!response.trim()}>{loading?"✦ Reflecting on your words...":"✨ Get personalised reflection"}</button>
+      <AIBox loading={loading} text={aiReply} error={aiError} label={session.emoji+" Solace reflects"} S={S} />
+      {aiReply&&dayIdx<session.days-1&&<button onClick={nextDay} style={Object.assign({},S.ghost,{marginTop:12})}>Next day → Day {dayIdx+2}</button>}
+      {history.length>1&&(
+        <div style={{ marginTop:20 }}>
+          <div style={{ fontSize:11, color:T.muted, textTransform:"uppercase", letterSpacing:1.2, marginBottom:12 }}>Your journey so far</div>
+          {history.slice().reverse().map(function(h,i){
+            return (
+              <div key={i} style={Object.assign({},S.card,{marginBottom:10})}>
+                <div style={{ fontSize:11, color:T.muted, marginBottom:6 }}>Day {history.length-i} · {h.date}</div>
+                <div style={{ fontSize:13, color:T.subtext, fontStyle:"italic", marginBottom:8, lineHeight:1.6 }}>"{h.userResponse}"</div>
+                <div style={{ fontSize:13, color:T.accent, lineHeight:1.7, borderTop:"1px solid "+T.border, paddingTop:8 }}>{h.aiReflection}</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── mood card ──────────────────────────────────────────────
+function MoodCardModal(props) {
+  var entries=props.entries; var T=props.T; var onClose=props.onClose;
+  var canvasRef=useRef();
+  var last7=entries.slice(-7); var streak=getStreak(entries);
+  var moodCount={};
+  last7.forEach(function(e){ if(e.mood) moodCount[e.mood]=(moodCount[e.mood]||0)+1; });
+  var topMood=Object.keys(moodCount).sort(function(a,b){ return moodCount[b]-moodCount[a]; })[0];
+  var topMoodObj=null;
+  for(var i=0;i<MOODS.length;i++){ if(MOODS[i].label===topMood){ topMoodObj=MOODS[i]; break; } }
+
+  useEffect(function(){
+    var c=canvasRef.current; if(!c) return;
+    var ctx=c.getContext("2d"); c.width=640; c.height=400;
+    ctx.fillStyle="#0e0c1e"; ctx.fillRect(0,0,640,400);
+    var g=ctx.createRadialGradient(320,200,0,320,200,300); g.addColorStop(0,"rgba(139,111,212,0.15)"); g.addColorStop(1,"transparent");
+    ctx.fillStyle=g; ctx.fillRect(0,0,640,400);
+    ctx.fillStyle="#c4b5f5"; ctx.font="bold 28px sans-serif"; ctx.textAlign="center"; ctx.fillText("🌙 solace",320,50);
+    ctx.fillStyle="#5e5a78"; ctx.font="14px sans-serif"; ctx.fillText("my week in moods",320,78);
+    var bw=58,gap=16,startX=(640-(last7.length*(bw+gap)))/2;
+    last7.forEach(function(e,i){
+      var m=null; for(var j=0;j<MOODS.length;j++){ if(MOODS[j].label===e.mood){ m=MOODS[j]; break; } }
+      var h=m?Math.round((m.score/5)*100)+20:10; var x=startX+i*(bw+gap); var y=235-h;
+      ctx.fillStyle=m?m.color+"88":"rgba(255,255,255,0.1)"; ctx.beginPath(); ctx.roundRect(x,y,bw,h,4); ctx.fill();
+      ctx.fillStyle="#9e9ab8"; ctx.font="12px sans-serif"; ctx.textAlign="center";
+      var dd=new Date(); dd.setDate(dd.getDate()-(last7.length-1-i));
+      ctx.fillText(["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][dd.getDay()],x+bw/2,262);
+      if(m){ ctx.font="20px sans-serif"; ctx.fillText(m.emoji,x+bw/2,y-10); }
+    });
+    ctx.fillStyle="#c4b5f5"; ctx.font="bold 15px sans-serif"; ctx.textAlign="left";
+    ctx.fillText("🔥 "+streak+" day streak",55,305);
+    if(topMoodObj) ctx.fillText(topMoodObj.emoji+" mostly "+topMoodObj.label,55,328);
+    ctx.fillStyle="#3e3a58"; ctx.font="11px sans-serif"; ctx.textAlign="center"; ctx.fillText("tracked with solace",320,385);
+  },[]);
+
+  function download(){ var c=canvasRef.current; var a=document.createElement("a"); a.href=c.toDataURL("image/png"); a.download="solace-mood-card.png"; a.click(); }
+
+  return (
+    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.85)", zIndex:400, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", padding:"20px" }} onClick={onClose}>
+      <div style={{ background:"#16132e", borderRadius:20, padding:"20px", maxWidth:500, width:"100%" }} onClick={function(e){ e.stopPropagation(); }}>
+        <div style={{ display:"flex", justifyContent:"space-between", marginBottom:14 }}>
+          <div style={{ fontSize:15, fontWeight:500, color:"#c4b5f5" }}>🎨 Your Mood Card</div>
+          <button onClick={onClose} style={{ background:"none", border:"none", color:T.muted, fontSize:20, cursor:"pointer" }}>✕</button>
+        </div>
+        <canvas ref={canvasRef} style={{ width:"100%", borderRadius:12 }} />
+        <button onClick={download} style={{ width:"100%", marginTop:14, padding:"12px", background:"linear-gradient(135deg,#6b45c4,#8b6fd4)", border:"none", borderRadius:12, color:"#fff", fontSize:14, fontWeight:500, cursor:"pointer" }}>⬇️ Download & Share</button>
+      </div>
+    </div>
+  );
+}
+
+// ── backup ─────────────────────────────────────────────────
+function BackupModal(props) {
+  var entries=props.entries; var onImport=props.onImport; var onClose=props.onClose; var T=props.T;
+  var fileRef=useRef();
+  function exportData(){ var d=JSON.stringify({entries:entries,exportedAt:new Date().toISOString(),version:"solace_v1"},null,2); var b=new Blob([d],{type:"application/json"}); var a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download="solace-backup.json"; a.click(); }
+  function importData(file){ var r=new FileReader(); r.onload=function(e){ try{ var d=JSON.parse(e.target.result); if(d.entries){ onImport(d.entries); alert("✓ Restored "+d.entries.length+" entries!"); onClose(); } }catch(err){ alert("Invalid backup file."); } }; r.readAsText(file); }
+  return (
+    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.8)", zIndex:300, display:"flex", alignItems:"center", justifyContent:"center", padding:"0 24px" }} onClick={onClose}>
+      <div style={{ background:T.surface, borderRadius:20, padding:"28px 24px", width:"100%", maxWidth:360, border:"1px solid "+T.border }} onClick={function(e){ e.stopPropagation(); }}>
+        <div style={{ display:"flex", justifyContent:"space-between", marginBottom:20 }}><div style={{ fontSize:15, fontWeight:500, color:T.accent }}>☁️ Backup & Restore</div><button onClick={onClose} style={{ background:"none", border:"none", color:T.muted, fontSize:20, cursor:"pointer" }}>✕</button></div>
+        <div style={{ fontSize:13, color:T.muted, lineHeight:1.6, marginBottom:20 }}>Export your journal as a JSON file, or restore from a previous backup.</div>
+        <button onClick={exportData} style={{ width:"100%", padding:"13px", background:"linear-gradient(135deg,#6b45c4,#8b6fd4)", border:"none", borderRadius:12, color:"#fff", fontSize:14, fontWeight:500, cursor:"pointer", marginBottom:10 }}>⬇️ Export ({entries.length} entries)</button>
+        <input ref={fileRef} type="file" accept=".json" style={{ display:"none" }} onChange={function(e){ var f=e.target.files[0]; if(f) importData(f); }} />
+        <button onClick={function(){ fileRef.current&&fileRef.current.click(); }} style={{ width:"100%", padding:"13px", background:T.inputBg, border:"1px solid "+T.border, borderRadius:12, color:T.muted, fontSize:14, cursor:"pointer" }}>⬆️ Restore from backup</button>
+      </div>
+    </div>
+  );
+}
+
+// ── customise modal ────────────────────────────────────────
+function CustomiseModal(props) {
+  var physical=props.physical; var social=props.social; var setPhysical=props.setPhysical; var setSocial=props.setSocial; var onClose=props.onClose; var T=props.T; var S=props.S;
+  var nps=useState(""); var newP=nps[0]; var setNewP=nps[1];
+  var nss=useState(""); var newS=nss[0]; var setNewS=nss[1];
+  function addP(){ if(newP.trim()){ setPhysical(function(p){ return p.concat([newP.trim()]); }); setNewP(""); } }
+  function addS(){ if(newS.trim()){ setSocial(function(p){ return p.concat([newS.trim()]); }); setNewS(""); } }
+  var sections=[[" 💪 Physical",physical,setPhysical,newP,setNewP,"#7ecba1",addP],["🌈 Social & leisure",social,setSocial,newS,setNewS,"#9b8ec4",addS]];
+  return (
+    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.75)", zIndex:200, display:"flex", alignItems:"flex-end" }} onClick={onClose}>
+      <div style={{ background:T.surface, borderRadius:"18px 18px 0 0", width:"100%", maxHeight:"80vh", overflowY:"auto", padding:"20px 20px 40px" }} onClick={function(e){ e.stopPropagation(); }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:18 }}>
+          <div style={{ fontSize:15, fontWeight:500, color:T.accent }}>⚙️ Customise Activities</div>
+          <button onClick={onClose} style={{ background:"none", border:"none", color:T.muted, fontSize:22, cursor:"pointer" }}>✕</button>
+        </div>
+        {sections.map(function(row){
+          var lbl=row[0],list=row[1],setter=row[2],nv=row[3],setNv=row[4],col=row[5],addFn=row[6];
+          return (
+            <div key={lbl} style={{ marginBottom:20 }}>
+              <div style={S.lbl}>{lbl}</div>
+              <div style={{ display:"flex", flexWrap:"wrap", marginBottom:10 }}>
+                {list.map(function(a){
+                  return (
+                    <span key={a} style={{ display:"inline-flex", alignItems:"center", padding:"6px 13px", paddingRight:26, borderRadius:20, border:"1px solid "+col+"66", background:col+"22", color:col, fontSize:13, margin:"0 5px 7px 0", position:"relative" }}>
+                      {a}
+                      <button onClick={function(){ setter(function(p){ return p.filter(function(x){ return x!==a; }); }); }} style={{ position:"absolute", right:8, top:"50%", transform:"translateY(-50%)", background:"none", border:"none", color:col, fontSize:11, cursor:"pointer", padding:0 }}>✕</button>
+                    </span>
+                  );
+                })}
+              </div>
+              <div style={{ display:"flex", gap:8 }}>
+                <input value={nv} onChange={function(e){ setNv(e.target.value); }} onKeyDown={function(e){ if(e.key==="Enter") addFn(); }} placeholder="Add activity..." style={Object.assign({},S.ta,{padding:"9px 12px",flex:1,borderRadius:9,fontSize:13})} />
+                <button onClick={addFn} style={{ padding:"9px 14px", background:col+"22", border:"1px solid "+col+"44", borderRadius:9, color:col, fontSize:13, cursor:"pointer" }}>Add</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ── today view ─────────────────────────────────────────────
+function TodayView(props) {
+  var data=props.data; var setData=props.setData; var onSave=props.onSave; var saved=props.saved;
+  var entries=props.entries; var physical=props.physical; var social=props.social;
+  var customHabits=props.customHabits; var setCustomHabits=props.setCustomHabits;
+  var T=props.T; var S=props.S; var profile=props.profile;
+  var fbs=useState(""); var feedback=fbs[0]; var setFeedback=fbs[1];
+  var fes=useState(""); var feedbackErr=fes[0]; var setFeedbackErr=fes[1];
+  var lfs=useState(false); var loadFB=lfs[0]; var setLoadFB=lfs[1];
+  var sis=useState(false); var showInt=sis[0]; var setShowInt=sis[1];
+  var pss=useState(false); var postSave=pss[0]; var setPostSave=pss[1];
+  var fileRef=useRef();
+  var streak=getStreak(entries);
+  var isFemale=profile&&profile.gender==="Female";
+  var firstName=profile?profile.name.split(" ")[0]:"";
+  var totalWords=entries.reduce(function(s,e){ return s+((e.gratitude||"")+" "+(e.note||"")).trim().split(/\s+/).filter(Boolean).length; },0);
+
+  function toggle(field,val){
+    setData(function(p){ var arr=p[field]||[]; return Object.assign({},p,{ [field]:arr.includes(val)?arr.filter(function(x){return x!==val;}):arr.concat([val]) }); });
+  }
+
+  var nudges=(function(){
+    if(!entries.length) return [];
+    var result=[]; var rev=entries.slice().reverse();
+    var lF=rev.findIndex(function(e){ return e.social&&e.social.includes("Friends"); });
+    var lP=rev.findIndex(function(e){ return e.physical&&e.physical.length>0; });
+    var rA=rev.slice(0,5).filter(function(e){ return e.alcohol>=3; }).length;
+    var lM=entries.length?entries[entries.length-1].mood:"";
+    if(rA>=3) result.push({emoji:"🍷",bg:"rgba(176,112,112,0.08)",border:"rgba(176,112,112,0.22)",text:"You've had drinks several times this week. Your body might appreciate a break 💜"});
+    if(lF>=5||(lF===-1&&entries.length>=3)) result.push({emoji:"🫂",bg:"rgba(155,142,196,0.08)",border:"rgba(155,142,196,0.22)",text:"You haven't seen friends in a while. Even a short catch-up can shift your energy."});
+    if(lP>=4||(lP===-1&&entries.length>=3)) result.push({emoji:"🏃",bg:"rgba(106,175,223,0.08)",border:"rgba(106,175,223,0.22)",text:"Your body's been still for a few days. A 10-minute walk might be what you need."});
+    if(lM==="Low") result.push({emoji:"💜",bg:T.accent+"10",border:T.accent+"25",text:"Yesterday felt heavy. How are you doing today?"});
+    return result.slice(0,2);
+  })();
+
+  async function handleSave(){
+    onSave(); setPostSave(true);
+    if(data.mood||data.sleep){
+      setLoadFB(true); setFeedback(""); setFeedbackErr("");
+      var lines=[firstName?"Hey "+firstName+", here's today's log:":"Today's log:"];
+      if(data.mood) lines.push("Mood: "+data.mood);
+      if(data.sleep){ var so=SLEEP_OPTS.filter(function(o){return o.score===data.sleep;})[0]; if(so) lines.push("Sleep: "+so.label); }
+      if(data.physical&&data.physical.length) lines.push("Physical: "+data.physical.join(", "));
+      if(data.social&&data.social.length) lines.push("Social: "+data.social.join(", "));
+      if(data.habits&&data.habits.length) lines.push("Habits done: "+data.habits.join(", "));
+      if(data.gratitude) lines.push("Grateful for: "+data.gratitude);
+      var sys="You are Solace, a warm INFJ companion. Write 2-3 sentences that reference the user's specific mood and activities, notice a pattern, and offer one gentle actionable suggestion for tomorrow. Be specific, never generic.";
+      var result=await callAI(sys,lines.join("\n"));
+      if(result){ setFeedback(result); } else { setFeedbackErr("Couldn't connect right now. Your entry is saved."); }
+      setLoadFB(false);
+    }
+  }
+
+  return (
+    <div>
+      <div style={S.sec}>
+        {streak>0&&(
+          <div style={{ background:"rgba(240,192,96,0.08)", border:"1px solid rgba(240,192,96,0.18)", borderRadius:12, padding:"10px 15px", marginBottom:8, display:"flex", alignItems:"center", gap:12 }}>
+            <span style={{ fontSize:22 }}>🔥</span>
+            <div style={{ flex:1 }}><div style={{ fontSize:13, color:"#d4a843", fontWeight:500 }}>{streak} day{streak>1?"s":""} showing up for yourself</div><div style={{ fontSize:11, color:T.muted }}>Keep going</div></div>
+            <div style={{ textAlign:"right" }}><div style={{ fontSize:16, color:T.accent, fontWeight:500 }}>{totalWords.toLocaleString()}</div><div style={{ fontSize:9, color:T.muted }}>words written</div></div>
+          </div>
+        )}
+        {nudges.map(function(n,i){ return <div key={i} style={{ background:n.bg, border:"1px solid "+n.border, borderRadius:12, padding:"11px 15px", marginBottom:8, display:"flex", gap:10, alignItems:"flex-start" }}><span style={{ fontSize:20 }}>{n.emoji}</span><span style={{ fontSize:13, color:T.subtext, lineHeight:1.6 }}>{n.text}</span></div>; })}
+      </div>
+
+      <div style={S.sec}>
+        <div style={S.lbl}>How are you feeling{firstName?", "+firstName:""}?</div>
+        <div style={{ display:"flex", flexWrap:"wrap" }}>
+          {MOODS.map(function(m){ return <PillBtn key={m.label} label={m.emoji+" "+m.label} selected={data.mood===m.label} color={m.color} T={T} onClick={function(){ setData(function(p){ return Object.assign({},p,{mood:m.label}); }); }} />; })}
+        </div>
+      </div>
+
+      <div style={S.sec}>
+        <div style={S.lbl}>😴 Sleep quality</div>
+        <div style={{ display:"flex", gap:6 }}>
+          {SLEEP_OPTS.map(function(o){ var sel=data.sleep===o.score; return <button key={o.label} onClick={function(){ setData(function(p){ return Object.assign({},p,{sleep:o.score}); }); }} style={{ flex:1, padding:"9px 3px", background:sel?"rgba(91,141,217,0.18)":T.inputBg, border:"1px solid "+(sel?"rgba(91,141,217,0.5)":T.border), borderRadius:10, cursor:"pointer", textAlign:"center", transition:"all 0.15s" }}><div style={{ fontSize:18, marginBottom:2 }}>{o.emoji}</div><div style={{ fontSize:9, color:sel?"#8bb8f0":T.muted }}>{o.label}</div></button>; })}
+        </div>
+      </div>
+
+      <div style={S.sec}>
+        <div style={S.lbl}>🍷 Alcohol</div>
+        <div style={{ display:"flex", gap:7 }}>
+          {ALCOHOL_OPTS.map(function(o){ var sel=data.alcohol===o.drinks; var hi=o.drinks>=5; return <button key={o.label} onClick={function(){ setData(function(p){ return Object.assign({},p,{alcohol:o.drinks}); }); }} style={{ flex:1, padding:"10px 3px", background:sel?(hi?"rgba(176,112,112,0.2)":T.accent+"22"):T.inputBg, border:"1px solid "+(sel?(hi?"rgba(176,112,112,0.5)":T.accent+"45"):T.border), borderRadius:10, cursor:"pointer", textAlign:"center" }}><div style={{ fontSize:20, marginBottom:3 }}>{o.emoji}</div><div style={{ fontSize:10, color:sel?(hi?"#b07070":T.accent):T.muted }}>{o.label}</div></button>; })}
+        </div>
+      </div>
+
+      <div style={S.sec}><div style={S.lbl}>💪 Physical</div><PillGroup items={physical} selected={data.physical||[]} onToggle={function(v){ toggle("physical",v); }} color="#7ecba1" T={T} /></div>
+      <div style={S.sec}><div style={S.lbl}>🌈 Social & leisure</div><PillGroup items={social} selected={data.social||[]} onToggle={function(v){ toggle("social",v); }} color="#9b8ec4" T={T} /></div>
+      <div style={S.sec}><div style={S.lbl}>✅ Habits</div><HabitTracker todayHabits={data.habits||[]} onToggle={function(id){ toggle("habits",id); }} entries={entries} T={T} S={S} customHabits={customHabits} setCustomHabits={setCustomHabits} /></div>
+      <div style={S.sec}><div style={S.lbl}>💧 Hydration</div><WaterTracker glasses={data.water||0} setGlasses={function(g){ setData(function(p){ return Object.assign({},p,{water:typeof g==="function"?g(p.water||0):g}); }); }} T={T} S={S} /></div>
+      {isFemale&&<div style={S.sec}><CycleTracker cycleDay={data.cycleDay||1} setCycleDay={function(d){ setData(function(p){ return Object.assign({},p,{cycleDay:typeof d==="function"?d(p.cycleDay||1):d}); }); }} cycleLength={data.cycleLength||28} setCycleLength={function(l){ setData(function(p){ return Object.assign({},p,{cycleLength:l}); }); }} T={T} S={S} /></div>}
+      <div style={S.sec}><div style={S.lbl}>🏷️ Tags</div><PillGroup items={TAGS} selected={data.tags||[]} onToggle={function(v){ toggle("tags",v); }} color="#6aafdf" T={T} /></div>
+      <div style={S.sec}><div style={S.lbl}>🍽️ Food & calories</div><FoodTracker data={data} setData={setData} T={T} S={S} /></div>
+      <div style={S.sec}><div style={S.lbl}>🌸 Gratitude</div><textarea style={S.ta} rows={2} placeholder="I'm grateful for..." value={data.gratitude||""} onChange={function(e){ setData(function(p){ return Object.assign({},p,{gratitude:e.target.value}); }); }} /></div>
+      <div style={S.sec}><div style={S.lbl}>📝 Note to self</div><textarea style={S.ta} rows={2} placeholder="What's on your mind..." value={data.note||""} onChange={function(e){ setData(function(p){ return Object.assign({},p,{note:e.target.value}); }); }} /></div>
+
+      <div style={Object.assign({},S.sec,{paddingBottom:8})}>
+        <button style={S.btn} onClick={handleSave}>{saved?"✓ Saved 🌿":"💾 Save today"}</button>
+        <input ref={fileRef} type="file" accept="image/*" style={{ display:"none" }} onChange={function(e){ var f=e.target.files[0]; if(!f) return; var r=new FileReader(); r.onload=function(ev){ setData(function(p){ return Object.assign({},p,{photo:ev.target.result}); }); }; r.readAsDataURL(f); }} />
+        {postSave&&(
+          <div style={{ marginTop:12, background:"rgba(106,175,223,0.08)", border:"1px solid rgba(106,175,223,0.2)", borderRadius:12, padding:"13px 16px" }}>
+            <div style={{ fontSize:13, color:"#8bb8f0", marginBottom:10 }}>✨ Want to go deeper?</div>
+            <div style={{ display:"flex", gap:8, marginBottom:showInt?12:0 }}>
+              <button onClick={function(){ setShowInt(function(v){ return !v; }); }} style={{ flex:1, padding:"9px", background:showInt?"rgba(106,175,223,0.2)":"rgba(106,175,223,0.1)", border:"1px solid "+(showInt?"rgba(106,175,223,0.5)":"rgba(106,175,223,0.25)"), borderRadius:9, color:"#8bb8f0", fontSize:12, cursor:"pointer" }}>🌅 Tomorrow's intention</button>
+              <button onClick={function(){ fileRef.current&&fileRef.current.click(); }} style={{ flex:1, padding:"9px", background:data.photo?"rgba(106,175,223,0.2)":"rgba(106,175,223,0.1)", border:"1px solid "+(data.photo?"rgba(106,175,223,0.5)":"rgba(106,175,223,0.25)"), borderRadius:9, color:"#8bb8f0", fontSize:12, cursor:"pointer" }}>{data.photo?"📷 Added ✓":"📷 Add photo"}</button>
+            </div>
+            {showInt&&<div><textarea style={Object.assign({},S.ta,{marginBottom:6})} rows={2} placeholder="Tomorrow I want to..." value={data.intention||""} onChange={function(e){ setData(function(p){ return Object.assign({},p,{intention:e.target.value}); }); }} autoFocus />{data.intention&&data.intention.length>0&&<div style={{ fontSize:11, color:"#6aafdf" }}>✓ Intention saved</div>}</div>}
+          </div>
+        )}
+        <AIBox loading={loadFB} text={feedback} error={feedbackErr} label="⚡ Solace reflects on your day" S={S} />
+      </div>
+    </div>
+  );
+}
+
+// ── journal view ───────────────────────────────────────────
+function JournalView(props) {
+  var entries=props.entries; var setEntries=props.setEntries; var T=props.T; var S=props.S;
+  var fileRef=useRef();
+  var exs=useState(null); var expandIdx=exs[0]; var setExpandIdx=exs[1];
+  var eis=useState(null); var editIdx=eis[0]; var setEditIdx=eis[1];
+  var ens=useState(""); var editNote=ens[0]; var setEditNote=ens[1];
+  var sfs=useState({}); var showFood=sfs[0]; var setShowFood=sfs[1];
+
+  if(!entries.length) return <div style={{ textAlign:"center", paddingTop:60, color:T.muted }}><div style={{ fontSize:36, marginBottom:10 }}>📓</div><div style={{ fontSize:14 }}>Your first entry is waiting.</div></div>;
+
+  return (
+    <div style={S.sec}>
+      <div style={{ fontSize:11, color:T.muted, marginBottom:14 }}>{entries.length} entr{entries.length===1?"y":"ies"}</div>
+      {entries.slice().reverse().map(function(e,ri){
+        var i=entries.length-1-ri;
+        var mood=null; for(var j=0;j<MOODS.length;j++){if(MOODS[j].label===e.mood){mood=MOODS[j];break;}}
+        var sleep=null; for(var k=0;k<SLEEP_OPTS.length;k++){if(SLEEP_OPTS[k].score===e.sleep){sleep=SLEEP_OPTS[k];break;}}
+        var open=expandIdx===i; var isFoodTab=showFood[i];
+        return (
+          <div key={i} style={Object.assign({},S.card,{borderLeft:mood?"3px solid "+mood.color+"44":undefined})}>
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", cursor:"pointer" }} onClick={function(){ setExpandIdx(open?null:i); }}>
+              <div>
+                <span style={{ fontSize:11, color:T.muted }}>{e.date}</span>
+                {mood&&<span style={{ fontSize:13, marginLeft:8 }}>{mood.emoji} <span style={{ color:mood.color, fontSize:12 }}>{mood.label}</span></span>}
+                {e.meals&&e.meals.length>0&&<span style={{ fontSize:11, color:"#7ecba1", marginLeft:8 }}>🍽️{e.meals.length}</span>}
+              </div>
+              <span style={{ color:T.muted, fontSize:12 }}>{open?"▲":"▼"}</span>
+            </div>
+            {open&&(
+              <div style={{ marginTop:12 }}>
+                {e.photo&&<img src={e.photo} alt="" style={{ width:"100%", borderRadius:10, marginBottom:12, maxHeight:200, objectFit:"cover" }} />}
+                <div style={{ display:"flex", gap:6, marginBottom:12 }}>
+                  {["📝 Journal","🍽️ Food"].map(function(tab){
+                    var isActive=(tab==="🍽️ Food")===Boolean(isFoodTab);
+                    return <button key={tab} onClick={function(){ setShowFood(function(p){ var next=Object.assign({},p); next[i]=(tab==="🍽️ Food"); return next; }); }} style={{ flex:1, padding:"7px", background:isActive?T.accent+"18":T.inputBg, border:"1px solid "+(isActive?T.accent+"44":T.border), borderRadius:9, cursor:"pointer", fontSize:12, color:isActive?T.accent:T.muted }}>{tab}</button>;
+                  })}
+                </div>
+                {!isFoodTab?(
+                  editIdx===i?(
+                    <div>
+                      <textarea style={Object.assign({},S.ta,{marginBottom:8})} rows={3} value={editNote} onChange={function(ev){ setEditNote(ev.target.value); }} />
+                      <div style={{ display:"flex", gap:8 }}>
+                        <button onClick={function(){ setEntries(function(p){ return p.map(function(en,idx){ return idx===i?Object.assign({},en,{note:editNote}):en; }); }); setEditIdx(null); }} style={{ flex:1, padding:"8px", background:T.accent+"22", border:"1px solid "+T.accent+"44", borderRadius:8, color:T.accent, fontSize:12, cursor:"pointer" }}>Save</button>
+                        <button onClick={function(){ setEditIdx(null); }} style={{ flex:1, padding:"8px", background:T.inputBg, border:"1px solid "+T.border, borderRadius:8, color:T.muted, fontSize:12, cursor:"pointer" }}>Cancel</button>
+                      </div>
+                    </div>
+                  ):(
+                    <div>
+                      {e.gratitude&&<div style={{ fontSize:13, color:T.subtext, fontStyle:"italic", marginBottom:8, lineHeight:1.7 }}>"{e.gratitude}"</div>}
+                      {e.note&&<div style={{ fontSize:13, color:T.muted, lineHeight:1.6, marginBottom:8 }}>{e.note}</div>}
+                      {e.intention&&<div style={{ fontSize:12, color:"#6aafdf", marginBottom:8 }}>🌅 {e.intention}</div>}
+                      <div>
+                        {(e.physical||[]).map(function(a){ return <span key={a} style={TagSty("#7ecba1",T)}>{a}</span>; })}
+                        {(e.social||[]).map(function(a){ return <span key={a} style={TagSty("#9b8ec4",T)}>{a}</span>; })}
+                        {(e.habits||[]).map(function(a){ return <span key={a} style={TagSty(T.accent,T)}>{a}</span>; })}
+                        {sleep&&<span style={TagSty("#6aafdf",T)}>{sleep.emoji} {sleep.label} sleep</span>}
+                        {e.water>0&&<span style={TagSty("#6aafdf",T)}>💧{e.water}</span>}
+                      </div>
+                      <div style={{ display:"flex", gap:8, marginTop:12 }}>
+                        <button onClick={function(){ setEditIdx(i); setEditNote(e.note||""); }} style={{ padding:"7px 12px", background:T.inputBg, border:"1px solid "+T.border, borderRadius:8, color:T.subtext, fontSize:11, cursor:"pointer" }}>✏️ Edit</button>
+                        <input ref={fileRef} type="file" accept="image/*" style={{ display:"none" }} onChange={function(ev){ var f=ev.target.files[0]; if(!f) return; var r=new FileReader(); r.onload=function(eo){ setEntries(function(p){ return p.map(function(en,idx){ return idx===i?Object.assign({},en,{photo:eo.target.result}):en; }); }); }; r.readAsDataURL(f); }} />
+                        <button onClick={function(){ fileRef.current&&fileRef.current.click(); }} style={{ padding:"7px 12px", background:T.inputBg, border:"1px solid "+T.border, borderRadius:8, color:T.subtext, fontSize:11, cursor:"pointer" }}>📷 {e.photo?"Change":"Add photo"}</button>
+                      </div>
+                    </div>
+                  )
+                ):(
+                  <FoodMini meals={e.meals||[]} calorieGoal={e.calorieGoal||2000} T={T} />
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── calendar view ──────────────────────────────────────────
+function CalendarView(props) {
+  var entries=props.entries; var T=props.T; var S=props.S;
+  var now=new Date();
+  var vys=useState(now.getFullYear()); var vY=vys[0]; var setVY=vys[1];
+  var vms=useState(now.getMonth()); var vM=vms[0]; var setVM=vms[1];
+  var sels=useState(null); var sel=sels[0]; var setSel=sels[1];
+  var cts=useState("mood"); var calTab=cts[0]; var setCalTab=cts[1];
+  var months=["January","February","March","April","May","June","July","August","September","October","November","December"];
+  var dow=["S","M","T","W","T","F","S"];
+  var dim=new Date(vY,vM+1,0).getDate(); var firstDay=new Date(vY,vM,1).getDay();
+  var eMap={};
+  entries.forEach(function(e){
+    for(var d=1;d<=dim;d++){ if(formatDate(new Date(vY,vM,d))===e.date){ eMap[vY+"-"+vM+"-"+d]=e; break; } }
+  });
+  function key(d){ return vY+"-"+vM+"-"+d; }
+  var cells=Array(firstDay).fill(null).concat(Array.from({length:dim},function(_,i){return i+1;}));
+  var selEntry=sel?eMap[key(sel)]:null;
+  var selMood=null; if(selEntry){ for(var si=0;si<MOODS.length;si++){if(MOODS[si].label===selEntry.mood){selMood=MOODS[si];break;}} }
+  var moodByDay=Array.from({length:dim},function(_,i){ var d=i+1; var e=eMap[key(d)]; var m=null; if(e){for(var j=0;j<MOODS.length;j++){if(MOODS[j].label===e.mood){m=MOODS[j];break;}}} return{d:d,score:m?m.score:null,color:m?m.color:null}; });
+  function prev(){ if(vM===0){setVY(function(y){return y-1;});setVM(11);}else setVM(function(m){return m-1;}); setSel(null); }
+  function next(){ if(vM===11){setVY(function(y){return y+1;});setVM(0);}else setVM(function(m){return m+1;}); setSel(null); }
+
+  return (
+    <div style={S.sec}>
+      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:16 }}>
+        <button onClick={prev} style={{ background:"none", border:"none", color:T.accent, fontSize:22, cursor:"pointer", padding:"2px 10px" }}>‹</button>
+        <span style={{ fontSize:14, fontWeight:500, color:T.accent }}>{months[vM]} {vY}</span>
+        <button onClick={next} style={{ background:"none", border:"none", color:T.accent, fontSize:22, cursor:"pointer", padding:"2px 10px" }}>›</button>
+      </div>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:2, marginBottom:4 }}>
+        {dow.map(function(d,i){ return <div key={i} style={{ textAlign:"center", fontSize:10, color:T.muted, padding:"3px 0" }}>{d}</div>; })}
+      </div>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:3 }}>
+        {cells.map(function(day,i){
+          if(!day) return <div key={"e"+i} />;
+          var e=eMap[key(day)]; var m=null; if(e){for(var j=0;j<MOODS.length;j++){if(MOODS[j].label===e.mood){m=MOODS[j];break;}}}
+          var sleep=null; if(e){for(var k=0;k<SLEEP_OPTS.length;k++){if(SLEEP_OPTS[k].score===e.sleep){sleep=SLEEP_OPTS[k];break;}}}
+          var isToday=day===now.getDate()&&vM===now.getMonth()&&vY===now.getFullYear(); var isSel=sel===day;
+          return (
+            <button key={day} onClick={function(){setSel(isSel?null:day);}} style={{ borderRadius:9, border:isSel?"2px solid "+T.accent:isToday?"1px solid "+T.accent+"55":"1px solid "+T.border, background:m?m.color+"18":isToday?T.accent+"12":T.inputBg, cursor:"pointer", display:"flex", flexDirection:"column", alignItems:"center", padding:"5px 2px", transition:"all 0.15s", minHeight:58 }}>
+              <span style={{ fontSize:9, color:isToday?T.accent:T.muted, marginBottom:1 }}>{day}</span>
+              {m&&<span style={{ fontSize:13, lineHeight:1 }}>{m.emoji}</span>}
+              {sleep&&<span style={{ fontSize:11, lineHeight:1, marginTop:1 }}>{sleep.emoji}</span>}
+              <div style={{ display:"flex", gap:2, marginTop:2, justifyContent:"center" }}>
+                {e&&e.physical&&e.physical.length>0&&<span style={{ width:5, height:5, borderRadius:"50%", background:"#7ecba1", display:"block" }} />}
+                {e&&e.meals&&e.meals.length>0&&<span style={{ width:5, height:5, borderRadius:"50%", background:"#d4a843", display:"block" }} />}
+                {e&&e.habits&&e.habits.length>0&&<span style={{ width:5, height:5, borderRadius:"50%", background:T.accent, display:"block" }} />}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      {moodByDay.some(function(x){return x.score;})&&(
+        <div style={Object.assign({},S.card,{marginTop:14})}>
+          <div style={{ fontSize:12, color:T.accent, fontWeight:500, marginBottom:12 }}>📈 Mood trend — {months[vM]}</div>
+          <div style={{ display:"flex", alignItems:"flex-end", gap:2, height:60 }}>
+            {moodByDay.map(function(item){ return <div key={item.d} style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", gap:2 }}><div style={{ width:"100%", height:item.score?Math.round((item.score/5)*50)+6:3, background:item.score?item.color+"99":T.inputBg, borderRadius:"3px 3px 0 0", transition:"height 0.4s ease" }} />{item.d%7===1&&<span style={{ fontSize:7, color:T.muted }}>{item.d}</span>}</div>; })}
+          </div>
+        </div>
+      )}
+      {selEntry&&(
+        <div style={Object.assign({},S.card,{marginTop:12,borderLeft:"3px solid "+(selMood?selMood.color:T.accent)+"55"})}>
+          <div style={{ display:"flex", justifyContent:"space-between", marginBottom:10 }}><span style={{ fontSize:12, color:T.subtext }}>{selEntry.date}</span>{selMood&&<span>{selMood.emoji} <span style={{ color:selMood.color, fontSize:12 }}>{selMood.label}</span></span>}</div>
+          <div style={{ display:"flex", gap:6, marginBottom:12 }}>
+            {["📝 Day","🍽️ Food"].map(function(t){ var isActive=(t==="🍽️ Food"&&calTab==="food")||(t==="📝 Day"&&calTab==="mood"); return <button key={t} onClick={function(){setCalTab(t==="🍽️ Food"?"food":"mood");}} style={{ flex:1, padding:"7px", background:isActive?T.accent+"18":T.inputBg, border:"1px solid "+(isActive?T.accent+"44":T.border), borderRadius:9, cursor:"pointer", fontSize:12, color:isActive?T.accent:T.muted }}>{t}</button>; })}
+          </div>
+          {calTab==="mood"?(
+            <div>
+              {selEntry.photo&&<img src={selEntry.photo} alt="" style={{ width:"100%", borderRadius:8, marginBottom:10, maxHeight:150, objectFit:"cover" }} />}
+              {selEntry.gratitude&&<div style={{ fontSize:13, color:T.subtext, fontStyle:"italic", marginBottom:8, lineHeight:1.6 }}>"{selEntry.gratitude}"</div>}
+              <div>{(selEntry.physical||[]).map(function(a){return <span key={a} style={TagSty("#7ecba1",T)}>{a}</span>;})}{(selEntry.social||[]).map(function(a){return <span key={a} style={TagSty("#9b8ec4",T)}>{a}</span>;})}</div>
+            </div>
+          ):(
+            <FoodMini meals={selEntry.meals||[]} calorieGoal={selEntry.calorieGoal||2000} T={T} />
+          )}
+        </div>
+      )}
+      {!selEntry&&sel&&<div style={{ textAlign:"center", padding:"16px 0", color:T.muted, fontSize:13 }}>🌙 No entry this day</div>}
+    </div>
+  );
+}
+
+// ── insights view ──────────────────────────────────────────
+function InsightsView(props) {
+  var entries=props.entries; var T=props.T; var S=props.S; var onShowMoodCard=props.onShowMoodCard;
+  var streak=getStreak(entries);
+  var moodCounts={}; MOODS.forEach(function(m){moodCounts[m.label]=0;}); entries.forEach(function(e){if(e.mood)moodCounts[e.mood]++;});
+  var maxMood=Math.max.apply(null,Object.values(moodCounts).concat([1]));
+  var sleepE=entries.filter(function(e){return e.sleep;}); var sleepAvg=sleepE.length?(sleepE.reduce(function(s,e){return s+e.sleep;},0)/sleepE.length).toFixed(1):"—";
+  var last14=entries.slice(-14);
+  var moodScores=entries.map(function(e){var m=null;for(var i=0;i<MOODS.length;i++){if(MOODS[i].label===e.mood){m=MOODS[i];break;}}return m?m.score:null;}).filter(Boolean);
+  var avgScore=moodScores.length?(moodScores.reduce(function(a,b){return a+b;},0)/moodScores.length).toFixed(1):"—";
+  var topMoodLabel=Object.keys(moodCounts).sort(function(a,b){return moodCounts[b]-moodCounts[a];})[0];
+  var topMoodObj=null; for(var i=0;i<MOODS.length;i++){if(MOODS[i].label===topMoodLabel){topMoodObj=MOODS[i];break;}}
+  var foodDays=entries.filter(function(e){return e.meals&&e.meals.length>0;}).length;
+  var alcDays=entries.filter(function(e){return e.alcohol>0;}).length;
+
+  return (
+    <div style={S.sec}>
+      {!entries.length&&<div style={S.card}><div style={{ fontSize:13, color:T.subtext, lineHeight:1.7 }}>📊 Start your first check-in to unlock insights.</div></div>}
+      <button onClick={onShowMoodCard} style={Object.assign({},S.ghost,{marginBottom:14,marginTop:0})}>🎨 Generate shareable mood card</button>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:9, marginBottom:14 }}>
+        {[{lbl:"Days",val:String(entries.length),emoji:"📅"},{lbl:"Avg sleep",val:sleepAvg+"/5",emoji:"😴"},{lbl:"Avg mood",val:avgScore!=="—"?avgScore+"/5":(topMoodObj?topMoodObj.emoji:"—"),emoji:null}].map(function(item){
+          return <div key={item.lbl} style={{ background:T.card, border:"1px solid "+T.border, borderRadius:12, padding:"14px 8px", textAlign:"center" }}>{item.emoji&&<div style={{ fontSize:20, marginBottom:3 }}>{item.emoji}</div>}<div style={{ fontSize:18, fontWeight:500, color:T.accent }}>{item.val}</div><div style={{ fontSize:10, color:T.muted, marginTop:3 }}>{item.lbl}</div></div>;
+        })}
+      </div>
+      {last14.length>=2&&(
+        <div style={S.card}>
+          <div style={{ fontSize:12, color:T.accent, fontWeight:500, marginBottom:12 }}>📊 Mood & sleep — last 14 days</div>
+          <div style={{ display:"flex", alignItems:"flex-end", gap:3, height:65 }}>
+            {last14.map(function(e,i){ var m=null; for(var j=0;j<MOODS.length;j++){if(MOODS[j].label===e.mood){m=MOODS[j];break;}} return <div key={i} style={{ flex:1, display:"flex", alignItems:"flex-end", gap:1 }}><div style={{ flex:1, height:m?Math.round((m.score/5)*55)+6:4, background:m?m.color+"88":T.inputBg, borderRadius:"3px 3px 0 0", transition:"height 0.5s" }} /><div style={{ flex:1, height:e.sleep?Math.round((e.sleep/5)*55)+6:4, background:"rgba(91,141,217,0.5)", borderRadius:"3px 3px 0 0", transition:"height 0.5s" }} /></div>; })}
+          </div>
+        </div>
+      )}
+      {MOODS.some(function(m){return moodCounts[m.label]>0;})&&(
+        <div style={S.card}>
+          <div style={{ fontSize:12, color:T.accent, fontWeight:500, marginBottom:12 }}>🎭 Mood landscape</div>
+          {MOODS.filter(function(m){return moodCounts[m.label]>0;}).map(function(m){
+            return <div key={m.label} style={S.barRow}><span style={{ fontSize:14, width:20 }}>{m.emoji}</span><span style={{ fontSize:11, color:T.muted, width:52 }}>{m.label}</span><div style={S.barTrack}><div style={{ width:Math.round(moodCounts[m.label]/maxMood*100)+"%", height:"100%", background:m.color, borderRadius:4, transition:"width 0.6s ease" }} /></div><span style={{ fontSize:11, color:T.muted, width:16 }}>{moodCounts[m.label]}</span></div>;
+          })}
+        </div>
+      )}
+      {foodDays>0&&<div style={Object.assign({},S.card,{background:"rgba(212,168,67,0.06)",borderColor:"rgba(212,168,67,0.2)"})}>  <div style={{ fontSize:12, color:"#d4a843", fontWeight:500 }}>🍽️ Food tracked {foodDays} days</div></div>}
+      {alcDays>0&&<div style={Object.assign({},S.card,{background:"rgba(176,112,112,0.06)",borderColor:"rgba(176,112,112,0.2)"})}>  <div style={{ fontSize:12, color:"#b07070", fontWeight:500 }}>🍷 Alcohol logged {alcDays} days</div></div>}
+    </div>
+  );
+}
+
+// ── reading view ───────────────────────────────────────────
+function ReadingView(props) {
+  var T=props.T; var S=props.S; var sessionHistory=props.sessionHistory; var setSessionHistory=props.setSessionHistory;
+  var rs=useState(""); var reading=rs[0]; var setReading=rs[1];
+  var lrs=useState(false); var loadingR=lrs[0]; var setLoadingR=lrs[1];
+  var ms=useState(null); var mode=ms[0]; var setMode=ms[1];
+  var res=useState(""); var readErr=res[0]; var setReadErr=res[1];
+  var ls=useState(""); var letter=ls[0]; var setLetter=ls[1];
+  var lls=useState(false); var loadLetter=lls[0]; var setLoadLetter=lls[1];
+  var les=useState(""); var letterErr=les[0]; var setLetterErr=les[1];
+  var quote=DAILY_QUOTES[new Date().getDay()%DAILY_QUOTES.length];
+
+  async function gen(type){
+    setMode(type); setLoadingR(true); setReading(""); setReadErr("");
+    var p=type==="affirmation"?"Write a warm poetic self-love affirmation (4-5 sentences) for an INFJ. Personal, soulful, no bullet points.":"Share a meaningful excerpt (4-6 sentences) about self-compassion inspired by Brené Brown or Thich Nhat Hanh. End with book title and author.";
+    var result=await callAI("You are a gentle wise literary companion. Warm, poetic, deeply human.",p);
+    if(result){setReading(result);}else{setReadErr("Couldn't connect right now. Try again in a moment.");}
+    setLoadingR(false);
+  }
+
+  async function genLetter(){
+    setLoadLetter(true); setLetter(""); setLetterErr("");
+    var result=await callAI("You are Solace. Write a warm personal weekly letter (150-200 words) to an INFJ journaler, like a thoughtful friend reflecting their week. Poetic, insightful, encouraging.","Write my weekly emotional summary letter.");
+    if(result){setLetter(result);}else{setLetterErr("Couldn't generate letter right now. Try again.");}
+    setLoadLetter(false);
+  }
+
+  return (
+    <div style={S.sec}>
+      <div style={{ textAlign:"center", padding:"8px 0 20px" }}>
+        <div style={{ fontSize:34, marginBottom:6 }}>🌸</div>
+        <div style={{ fontSize:15, fontWeight:500, color:T.accent, marginBottom:3 }}>Reading of the Day</div>
+        <div style={{ fontSize:11, color:T.muted }}>Words to carry with you</div>
+      </div>
+      <div style={Object.assign({},S.card,{borderLeft:"3px solid rgba(240,192,96,0.4)",marginBottom:20})}>
+        <div style={{ fontSize:10, color:"#d4a843", letterSpacing:1.2, textTransform:"uppercase", marginBottom:10 }}>✦ Today's quote</div>
+        <div style={{ fontSize:15, color:T.text, lineHeight:1.8, fontStyle:"italic", marginBottom:12 }}>"{quote.text}"</div>
+        <div style={{ fontSize:12, color:T.muted }}>— {quote.author}</div>
+      </div>
+      <div style={S.lbl}>✨ Generate just for you</div>
+      <div style={{ display:"flex", gap:10, marginBottom:14 }}>
+        {[{type:"affirmation",emoji:"💜",label:"Self-love affirmation",sub:"AI-written for you"},{type:"book",emoji:"📚",label:"From a book",sub:"Self-help wisdom"}].map(function(item){
+          return <button key={item.type} onClick={function(){gen(item.type);}} style={{ flex:1, padding:"14px 8px", background:mode===item.type?T.accent+"22":T.inputBg, border:"1px solid "+(mode===item.type?T.accent+"44":T.border), borderRadius:12, cursor:"pointer", textAlign:"center" }}><div style={{ fontSize:22, marginBottom:5 }}>{item.emoji}</div><div style={{ fontSize:12, color:T.accent, fontWeight:500 }}>{item.label}</div><div style={{ fontSize:10, color:T.muted, marginTop:2 }}>{item.sub}</div></button>;
+        })}
+      </div>
+      <AIBox loading={loadingR} text={reading} error={readErr} label={mode==="book"?"📚 From the shelf":"💜 For you, today"} S={S} />
+      {(reading||loadingR)&&<button onClick={function(){gen(mode);}} style={Object.assign({},S.ghost,{marginTop:14})}>🔄 New reading</button>}
+      <div style={Object.assign({},S.card,{background:T.accent+"0a",borderColor:T.accent+"25",marginTop:20})}>
+        <div style={{ fontSize:12, color:T.accent, fontWeight:500, marginBottom:4 }}>💌 Weekly Letter from Solace</div>
+        <div style={{ fontSize:11, color:T.muted, marginBottom:14 }}>Your personal emotional summary</div>
+        {letter&&<div style={{ fontSize:14, color:T.subtext, lineHeight:1.8, marginBottom:14 }}>{letter}</div>}
+        {letterErr&&<div style={{ fontSize:12, color:"#b07070", marginBottom:10 }}>{letterErr}</div>}
+        <button onClick={genLetter} style={Object.assign({},S.ghost,{marginTop:0})}>{loadLetter?"🌙 Writing...":"✉️ Generate this week's letter"}</button>
+      </div>
+      <div style={{ marginTop:20 }}>
+        <div style={S.lbl}>🌿 Guided journal sessions</div>
+        <GuidedSessions T={T} S={S} sessionHistory={sessionHistory} setSessionHistory={setSessionHistory} />
+      </div>
+    </div>
+  );
+}
+
+// ── reflect view ───────────────────────────────────────────
+function ReflectView(props) {
+  var entries=props.entries; var T=props.T; var S=props.S;
+  var ps=useState(""); var prompt=ps[0]; var setPrompt=ps[1];
+  var res=useState(""); var response=res[0]; var setResponse=res[1];
+  var ls=useState(false); var loading=ls[0]; var setLoading=ls[1];
+  var aps=useState(null); var activeP=aps[0]; var setActiveP=aps[1];
+  var es=useState(""); var error=es[0]; var setError=es[1];
+  var lastEntry=entries.length?entries[entries.length-1]:null;
+  var mood=lastEntry?lastEntry.mood:"";
+  var ctxPrompt=mood==="Tired"?"What drained your energy today?":mood==="Anxious"?"What's one thing you can control right now?":mood==="Low"?"What helped even a little today?":"What's one thing you want to let go of today?";
+  var allPrompts=["What am I avoiding right now?","Where am I being too hard on myself?","What would feel like relief right now?","What small thing brought me joy recently?","What would I tell a friend in my situation?"];
+  if(lastEntry) allPrompts=[ctxPrompt,"What's one kind thing you could do for yourself today?"].concat(allPrompts).slice(0,7);
+
+  async function ask(q){
+    var question=q||prompt; if(!question.trim()) return;
+    setLoading(true); setResponse(""); setError(""); setActiveP(question);
+    var result=await callAI("You are Solace, a warm INFJ companion. Write 3-4 sentences that directly reference what the user wrote, offer a warm insight, and end encouragingly. Be specific, never generic.",question);
+    if(result){setResponse(result);}else{setError("Couldn't connect right now. Try again in a moment.");}
+    setLoading(false);
+  }
+
+  return (
+    <div style={S.sec}>
+      {lastEntry&&<div style={{ fontSize:11, color:"#d4a843", marginBottom:8 }}>✦ Based on your last entry</div>}
+      <div style={{ display:"flex", flexDirection:"column", gap:7, marginBottom:18 }}>
+        {allPrompts.map(function(p){ return <button key={p} onClick={function(){setPrompt(p);ask(p);}} style={{ background:activeP===p?T.accent+"18":T.inputBg, border:"1px solid "+(activeP===p?T.accent+"44":T.border), borderRadius:10, padding:"11px 14px", cursor:"pointer", textAlign:"left", color:activeP===p?T.accent:T.subtext, fontSize:13, transition:"all 0.2s" }}>{p}</button>; })}
+      </div>
+      <div style={S.lbl}>✍️ Or write your own</div>
+      <textarea style={Object.assign({},S.ta,{marginBottom:8})} rows={3} placeholder="What's stirring in you right now..." value={prompt} onChange={function(e){setPrompt(e.target.value);}} />
+      <button style={S.btn} onClick={function(){ask(prompt);}} disabled={loading||!prompt.trim()}>{loading?"🌙 Reflecting...":"✨ Get personalised reflection"}</button>
+      <AIBox loading={loading} text={response} error={error} label="✨ Solace" S={S} />
+    </div>
+  );
+}
+
+// ── main app ───────────────────────────────────────────────
+export default function App() {
+  var profileLS = useLS("solace_profile", null);
+  var profile = profileLS[0]; var setProfile = profileLS[1];
+  var tabS = useState("Today"); var tab = tabS[0]; var setTab = tabS[1];
+  var entriesLS = useLS("solace_entries", []); var entries = entriesLS[0]; var setEntries = entriesLS[1];
+  var darkLS = useLS("solace_dark", true); var darkMode = darkLS[0]; var setDarkMode = darkLS[1];
+  var physLS = useLS("solace_physical", DEFAULT_PHYSICAL); var physical = physLS[0]; var setPhysical = physLS[1];
+  var socLS = useLS("solace_social", DEFAULT_SOCIAL); var social = socLS[0]; var setSocial = socLS[1];
+  var habLS = useLS("solace_custom_habits", []); var customHabits = habLS[0]; var setCustomHabits = habLS[1];
+  var sesLS = useLS("solace_sessions", {}); var sessionHistory = sesLS[0]; var setSessionHistory = sesLS[1];
+  var scS = useState(false); var showCustomise = scS[0]; var setShowCustomise = scS[1];
+  var sbS = useState(false); var showBackup = sbS[0]; var setShowBackup = sbS[1];
+  var smS = useState(false); var showMoodCard = smS[0]; var setShowMoodCard = smS[1];
+  var spS = useState(false); var showProfile = spS[0]; var setShowProfile = spS[1];
+  var svS = useState(false); var saved = svS[0]; var setSaved = svS[1];
+
+  var T = getTheme(darkMode);
+  var S = makeStyles(T);
+  var dateStr = todayStr();
+  var existingToday = null;
+  for (var i = 0; i < entries.length; i++) { if (entries[i].date === dateStr) { existingToday = entries[i]; break; } }
+  var todayS = useState(existingToday || emptyDay()); var today = todayS[0]; var setToday = todayS[1];
+  var streak = getStreak(entries);
+
+  function saveEntry() {
+    var entry = Object.assign({}, today, { date: dateStr });
+    setEntries(function(p) { return p.filter(function(e){ return e.date !== dateStr; }).concat([entry]); });
+    setToday(entry);
+    setSaved(true);
+    setTimeout(function() { setSaved(false); }, 2500);
+  }
+
+  if (!profile) {
+    return <OnboardingScreen onComplete={function(p) { setProfile(p); }} />;
+  }
+
+  var firstName = profile.name.split(" ")[0];
+
+  return (
+    <div style={S.app}>
+      {showCustomise && <CustomiseModal physical={physical} social={social} setPhysical={setPhysical} setSocial={setSocial} onClose={function(){ setShowCustomise(false); }} T={T} S={S} />}
+      {showBackup && <BackupModal entries={entries} onImport={setEntries} onClose={function(){ setShowBackup(false); }} T={T} />}
+      {showMoodCard && <MoodCardModal entries={entries} T={T} onClose={function(){ setShowMoodCard(false); }} />}
+      {showProfile && <ProfileModal profile={profile} setProfile={setProfile} entries={entries} onClose={function(){ setShowProfile(false); }} T={T} />}
+
+      <div style={{ padding:"20px 20px 0", display:"flex", justifyContent:"space-between", alignItems:"flex-start" }}>
+        <div>
+          <div style={{ fontSize:22, fontWeight:500, color:T.accent, letterSpacing:1 }}>🌙 Solace</div>
+          <div style={{ fontSize:11, color:T.muted, marginTop:2 }}>hey, {firstName} 👋</div>
+        </div>
+        <div style={{ textAlign:"right" }}>
+          <div style={{ fontSize:11, color:T.muted }}>{dateStr}</div>
+          {streak>0&&<div style={{ fontSize:11, color:"#d4a843", marginTop:2 }}>🔥 {streak} day streak</div>}
+          <div style={{ display:"flex", gap:5, marginTop:5, justifyContent:"flex-end" }}>
+            <button onClick={function(){ setShowProfile(true); }} style={{ padding:"4px 8px", background:T.inputBg, border:"1px solid "+T.border, borderRadius:8, color:T.muted, fontSize:11, cursor:"pointer" }}>👤</button>
+            <button onClick={function(){ setDarkMode(function(d){ return !d; }); }} style={{ padding:"4px 8px", background:T.inputBg, border:"1px solid "+T.border, borderRadius:8, color:T.muted, fontSize:11, cursor:"pointer" }}>{darkMode?"☀️":"🌙"}</button>
+            <button onClick={function(){ setShowBackup(true); }} style={{ padding:"4px 8px", background:T.inputBg, border:"1px solid "+T.border, borderRadius:8, color:T.muted, fontSize:10, cursor:"pointer" }}>☁️</button>
+            <button onClick={function(){ setShowCustomise(true); }} style={{ padding:"4px 8px", background:T.inputBg, border:"1px solid "+T.border, borderRadius:8, color:T.muted, fontSize:10, cursor:"pointer" }}>⚙️</button>
+          </div>
+        </div>
+      </div>
+
+      <nav style={{ display:"flex", padding:"14px 20px 0", borderBottom:"1px solid "+T.border, gap:2, overflowX:"auto" }}>
+        {NAV_ITEMS.map(function(n){
+          return <button key={n.id} onClick={function(){ setTab(n.id); }} style={{ background:tab===n.id?T.accent+"22":"none", border:"none", cursor:"pointer", padding:"7px 9px", fontSize:11, fontWeight:tab===n.id?500:400, color:tab===n.id?T.accent:T.muted, borderRadius:"8px 8px 0 0", whiteSpace:"nowrap", transition:"all 0.2s" }}>{n.emoji} {n.id}</button>;
+        })}
+      </nav>
+
+      {saved&&<div style={{ margin:"12px 20px 0", background:"rgba(126,203,161,0.1)", border:"1px solid rgba(126,203,161,0.25)", borderRadius:10, padding:"10px 14px", fontSize:13, color:"#7ecba1" }}>✓ Saved quietly 🌿</div>}
+
+      {tab==="Today"    && <TodayView data={today} setData={setToday} onSave={saveEntry} saved={saved} entries={entries} physical={physical} social={social} customHabits={customHabits} setCustomHabits={setCustomHabits} T={T} S={S} profile={profile} />}
+      {tab==="Journal"  && <JournalView entries={entries} setEntries={setEntries} T={T} S={S} />}
+      {tab==="Calendar" && <CalendarView entries={entries} T={T} S={S} />}
+      {tab==="Insights" && <InsightsView entries={entries} T={T} S={S} onShowMoodCard={function(){ setShowMoodCard(true); }} />}
+      {tab==="Reading"  && <ReadingView T={T} S={S} sessionHistory={sessionHistory} setSessionHistory={setSessionHistory} />}
+      {tab==="Reflect"  && <ReflectView entries={entries} T={T} S={S} />}
+    </div>
+  );
+}
